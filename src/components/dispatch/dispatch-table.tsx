@@ -895,11 +895,12 @@ function FinanceCell({
   const live = r_ok(r);
   // Giá, phí thu khách: khóa khi chuyến đã lập công nợ phải thu. Chi phí 3PL: chỉ chuyến 3PL.
   const applies = kind === "carrier" ? r.is_3pl : true;
-  const billedLock = (kind === "price" || kind === "fuel" || kind === "fee" || kind === "fee_ref") && r.billed;
+  // % dầu vẫn sửa được: phiếu công nợ tự cập nhật phần chênh lệch
+  const billedLock = (kind === "price" || kind === "fee" || kind === "fee_ref") && r.billed;
   const locked = !live
     ? "Chuyến đã hủy"
     : billedLock
-      ? "Chuyến đã lập công nợ phải thu, không sửa giá và phí thu khách"
+      ? "Chuyến đã lập công nợ phải thu, không sửa đơn giá và phí thu khách (% dầu vẫn sửa được)"
       : multi > 1
         ? `Có ${multi} khoản cùng loại: bấm Mã chuyến để sửa từng khoản`
         : null;

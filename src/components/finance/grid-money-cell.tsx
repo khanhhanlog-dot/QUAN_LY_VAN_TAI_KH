@@ -96,7 +96,8 @@ export function GridMoneyCell({
       else if (kind === "carrier") res = await setCarrierCostAmount({ shipmentId, kind: refId as "freight" | "pass_through" | "other", value });
       else res = await setTripExpenseAmount({ shipmentId, categoryId: refId!, value });
       if (!res.ok) return void toast.error(`${code} · ${label}: ${res.error}`);
-      toast.success(`${code}: đã lưu ${label.toLowerCase()}`, { duration: 1500 });
+      const note = typeof res.data === "string" ? ` ${res.data}` : "";
+      toast.success(`${code}: đã lưu ${label.toLowerCase()}.${note}`, { duration: note ? 5000 : 1500 });
       scheduleRefresh(() => router.refresh());
       after?.();
     });

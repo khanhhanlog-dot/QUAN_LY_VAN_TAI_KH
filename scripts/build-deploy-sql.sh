@@ -193,3 +193,5 @@ upgrade nang-cap-sua-lua-chon.sql "Sửa tên lựa chọn ngay tại ô chọn 
   supabase/migrations/20261120000075_rename_field_option.sql
 upgrade nang-cap-sao-luu-theo-gio.sql "Tự động sao lưu dữ liệu theo giờ, tải Excel, gửi email" "to_regclass('public.data_backups') is not null" \
   supabase/migrations/20261121000076_scheduled_backups.sql
+upgrade nang-cap-sua-dau-chuyen-da-lap-cong-no.sql "Sửa tỷ lệ hỗ trợ dầu của chuyến đã lập công nợ, công nợ tự cập nhật" "to_regprocedure('public.set_billed_shipment_fuel_rate(uuid,numeric)') is not null" \
+  supabase/migrations/20261129000077_billed_fuel_rate.sql
