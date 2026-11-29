@@ -1,13 +1,11 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
-import { setTripFee } from "@/app/(app)/dieu-phoi/inline-actions";
-import { setCarrierCostAmount } from "@/lib/finance/carrier-actions";
-import { setTripExpenseAmount, setTripPriceField } from "@/lib/finance/quick-freight-actions";
+import { Loader2, Save, Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { saveRevenueCostDrafts } from "@/lib/finance/revenue-cost-actions";
 import { formatNumber } from "@/lib/format";
-import type { ActionResult } from "@/lib/auth/action";
 import { cn } from "@/lib/utils";
 
 export type GridMoneyKind = "price" | "fuel" | "fee" | "fee_ref" | "carrier" | "expense";
@@ -21,14 +19,25 @@ const decimal = (v: string) => {
 };
 const EVT = "grid-money-set";
 
-// Lưu xong nhiều ô liền nhau (gõ nhanh, dán từ Excel) chỉ tải lại bảng một lần
-let refreshTimer: number | undefined;
-function scheduleRefresh(refresh: () => void) {
-  window.clearTimeout(refreshTimer);
-  refreshTimer = window.setTimeout(refresh, 700);
+/* ---------- Ô đã gõ, chưa lưu (dùng chung cho cả bảng) ---------- */
+type Draft = { key: string; kind: GridMoneyKind; shipmentId: string; refId?: string; value: string; code: string; label: string; error?: string };
+let drafts = new Map<string, Draft>();
+const listeners = new Set<() => void>();
+const emit = () => {
+  drafts = new Map(drafts);
+  listeners.forEach((l) => l());
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+const snapshot = () => drafts;
+const EMPTY = new Map<string, Draft>();
+function useDrafts() {
+  return useSyncExternalStore(subscribe, snapshot, () => EMPTY);
 }
 
-/** Các ô nhập của bảng theo dòng (dòng = <tr>), để Enter xuống dòng dưới và dán khối từ Excel */
+/** Các ô của bảng theo dòng (dòng = <tr>), để Enter xuống dòng dưới và dán khối từ Excel */
 function gridCells(from: HTMLElement) {
   const table = from.closest("table");
   if (!table) return null;
@@ -40,8 +49,8 @@ function gridCells(from: HTMLElement) {
 
 /**
  * Ô nhập kiểu Excel trên bảng Nhập doanh thu và chi phí: bấm hoặc Tab tới là gõ ngay,
- * Enter lưu rồi xuống dòng dưới, Tab lưu rồi sang ô bên phải, Esc thôi, xóa trống = bỏ khoản.
- * Dán nhiều dòng / nhiều cột từ Excel thì điền xuống các ô bên dưới, bên phải.
+ * Enter xuống dòng dưới, Tab sang phải, Esc thôi. Gõ xong CHƯA lưu: ô tô vàng đậm,
+ * bấm nút "Lưu" trên bảng để lưu tất cả một lần. Dán nhiều dòng / cột từ Excel điền xuống, sang phải.
  */
 export function GridMoneyCell({
   kind,
@@ -71,51 +80,43 @@ export function GridMoneyCell({
 }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState("");
-  const [busy, start] = useTransition();
   const skipBlur = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
-  const router = useRouter();
+  const all = useDrafts();
+  const key = `${kind}|${shipmentId}|${refId ?? ""}`;
+  const draft = all.get(key);
   const isRef = kind === "fee_ref";
   const isPct = kind === "fuel";
   const original = isRef ? text : value === null || value === undefined ? "" : isPct ? String(value) : formatNumber(value);
   const canEdit = editable && !locked;
 
-  const clean = (s: string) => (isRef ? s.slice(0, 100) : isPct ? decimal(s).slice(0, 6) : (() => {
+  const clean = (s: string) => {
+    if (isRef) return s.slice(0, 100);
+    if (isPct) return decimal(s).slice(0, 6);
     const d = digits(s).slice(0, 13);
     return d ? formatNumber(Number(d)) : "";
-  })());
+  };
 
-  function save(next: string, after?: () => void) {
-    const v = next.trim();
-    if ((isRef ? v : clean(v)) === original.trim()) return after?.();
-    start(async () => {
-      let res: ActionResult<unknown>;
-      const value = v || null;
-      if (kind === "price" || kind === "fuel") res = await setTripPriceField({ shipmentId, field: kind === "price" ? "unit_price" : "fuel_support_rate", value });
-      else if (kind === "fee" || kind === "fee_ref") res = await setTripFee({ shipmentId, feeTypeId: refId!, part: isRef ? "ref" : "amount", value });
-      else if (kind === "carrier") res = await setCarrierCostAmount({ shipmentId, kind: refId as "freight" | "pass_through" | "other", value });
-      else res = await setTripExpenseAmount({ shipmentId, categoryId: refId!, value });
-      if (!res.ok) return void toast.error(`${code} · ${label}: ${res.error}`);
-      const note = typeof res.data === "string" ? ` ${res.data}` : "";
-      toast.success(`${code}: đã lưu ${label.toLowerCase()}.${note}`, { duration: note ? 5000 : 1500 });
-      scheduleRefresh(() => router.refresh());
-      after?.();
-    });
+  /** Ghi vào danh sách chờ lưu (gõ lại đúng số cũ thì bỏ khỏi danh sách) */
+  function put(next: string) {
+    const v = clean(next.trim()).trim();
+    if (v === original.trim()) drafts.delete(key);
+    else drafts.set(key, { key, kind, shipmentId, refId, value: v, code, label });
+    emit();
   }
 
   // Ô khác dán dữ liệu xuống ô này
   useEffect(() => {
     const el = ref.current;
     if (!el || !canEdit) return;
-    const on = (e: Event) => save(clean(String((e as CustomEvent<string>).detail ?? "")));
+    const on = (e: Event) => put(String((e as CustomEvent<string>).detail ?? ""));
     el.addEventListener(EVT, on);
     return () => el.removeEventListener(EVT, on);
   });
 
-  function move(dr: number, dc: number) {
+  function move(dr: number) {
     const g = ref.current && gridCells(ref.current);
-    const target = g?.rows[g.r + dr]?.[g.c + dc];
-    target?.querySelector<HTMLElement>("button, input")?.focus();
+    g?.rows[g.r + dr]?.[g.c]?.querySelector<HTMLElement>("button, input")?.focus();
   }
 
   function paste(e: React.ClipboardEvent<HTMLInputElement>) {
@@ -134,15 +135,15 @@ export function GridMoneyCell({
         if (i === 0 && j === 0) {
           skipBlur.current = true;
           setEditing(false);
-          save(clean(cell));
+          put(cell);
         } else target.dispatchEvent(new CustomEvent(EVT, { detail: cell.trim() }));
         n++;
       }),
     );
-    toast.info(`Đang lưu ${n} ô dán từ Excel…`, { duration: 2000 });
+    toast.info(`Đã dán ${n} ô. Bấm Lưu để lưu.`, { duration: 2500 });
   }
 
-  const shown = busy ? <Loader2 className="size-3 animate-spin" /> : <span className={cn("truncate", !text && "text-xs text-muted-foreground/70")}>{text || (canEdit ? "Nhập" : "")}</span>;
+  const shownText = draft ? draft.value : text;
 
   return (
     <div ref={ref} data-grid-cell={canEdit ? "on" : "off"} className="-mx-1">
@@ -158,7 +159,6 @@ export function GridMoneyCell({
           autoFocus
           aria-label={`${label} chuyến ${code}`}
           value={val}
-          disabled={busy}
           inputMode={isRef ? undefined : isPct ? "decimal" : "numeric"}
           placeholder={isRef ? "Ví dụ: 0001234" : isPct ? "Ví dụ: 10" : "Ví dụ: 1,200,000"}
           onFocus={(e) => e.target.select()}
@@ -167,15 +167,15 @@ export function GridMoneyCell({
           onBlur={() => {
             if (skipBlur.current) return void (skipBlur.current = false);
             setEditing(false);
-            save(val);
+            put(val);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               skipBlur.current = true;
               setEditing(false);
-              save(val);
-              move(e.key === "ArrowUp" ? -1 : 1, 0);
+              put(val);
+              move(e.key === "ArrowUp" ? -1 : 1);
             } else if (e.key === "Escape") {
               skipBlur.current = true;
               setEditing(false);
@@ -186,24 +186,110 @@ export function GridMoneyCell({
       ) : (
         <button
           type="button"
-          disabled={busy}
-          title={`${label} chuyến ${code}: bấm hoặc Tab tới để gõ${pending ? " · khoản đang chờ Giám đốc duyệt" : ""}`}
+          title={
+            draft?.error
+              ? `Chưa lưu được: ${draft.error}`
+              : draft
+                ? `Đã gõ, chưa lưu (số cũ: ${original || "trống"}). Bấm Lưu trên bảng để lưu.`
+                : `${label} chuyến ${code}: bấm hoặc Tab tới để gõ${pending ? " · khoản đang chờ Giám đốc duyệt" : ""}`
+          }
           onFocus={() => {
             skipBlur.current = false;
-            setVal(original);
+            setVal(draft ? draft.value : original);
             setEditing(true);
           }}
           className={cn(
-            "flex h-7 w-full min-w-0 items-center rounded border border-dashed px-1 hover:border-muted-foreground/50 hover:bg-background",
-            "bg-amber-50/70 dark:bg-amber-950/20",
+            "flex h-7 w-full min-w-0 items-center rounded border border-dashed px-1 hover:border-muted-foreground/50",
             isRef ? "justify-start" : "justify-end tabular-nums",
-            text ? "border-transparent" : "border-muted-foreground/25",
-            pending && "text-amber-700 dark:text-amber-400",
+            draft?.error
+              ? "border-solid border-destructive bg-destructive/10 font-semibold text-destructive"
+              : draft
+                ? "border-solid border-amber-500 bg-amber-200/70 font-semibold text-amber-950 dark:bg-amber-800/50 dark:text-amber-50"
+                : cn("bg-amber-50/70 dark:bg-amber-950/20", text ? "border-transparent" : "border-muted-foreground/25"),
+            !draft && pending && "text-amber-700 dark:text-amber-400",
           )}
         >
-          {shown}
+          <span className={cn("truncate", !shownText && "text-xs text-muted-foreground/70")}>{shownText || (draft ? "(xóa)" : "Nhập")}</span>
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * Thanh "Lưu" của bảng Nhập doanh thu và chi phí: đếm ô đã gõ chưa lưu, lưu tất cả trong một lần gửi
+ * (Ctrl+S cũng lưu), bỏ thay đổi, nhắc khi rời trang còn ô chưa lưu.
+ */
+export function GridSaveBar() {
+  const all = useDrafts();
+  const [busy, start] = useTransition();
+  const router = useRouter();
+  const list = [...all.values()];
+  const waiting = list.filter((d) => !d.error).length;
+  const failed = list.length - waiting;
+
+  function save() {
+    if (!list.length || busy) return;
+    start(async () => {
+      const res = await saveRevenueCostDrafts(list.map(({ key, kind, shipmentId, refId, value }) => ({ key, kind, shipmentId, refId, value: value || null })));
+      if (!res.ok || !res.data) return void toast.error(res.ok ? "Chưa lưu được, thử lại." : res.error);
+      let ok = 0;
+      const notes: string[] = [];
+      for (const r of res.data) {
+        const d = drafts.get(r.key);
+        if (!d) continue;
+        if (r.ok) {
+          drafts.delete(r.key);
+          ok++;
+          if (r.note) notes.push(`${d.code}: ${r.note}`);
+        } else drafts.set(r.key, { ...d, error: r.error });
+      }
+      emit();
+      router.refresh();
+      const bad = res.data.filter((r) => !r.ok).length;
+      if (ok) toast.success(`Đã lưu ${ok} ô.${notes.length ? ` ${notes.slice(0, 3).join(" · ")}` : ""}`, { duration: notes.length ? 6000 : 2500 });
+      if (bad) toast.error(`${bad} ô chưa lưu được (ô viền đỏ). Rê chuột vào ô để xem lý do, sửa rồi bấm Lưu lại.`, { duration: 8000 });
+    });
+  }
+  function discard() {
+    drafts.clear();
+    emit();
+  }
+
+  // Ctrl+S / Cmd+S để lưu; nhắc khi đóng trang còn ô chưa lưu
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        save();
+      }
+    };
+    const leave = (e: BeforeUnloadEvent) => {
+      if (drafts.size) e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("beforeunload", leave);
+    };
+  });
+  // Rời màn hình thì bỏ các ô chưa lưu (tránh lưu nhầm ở lần mở sau)
+  useEffect(() => () => void (drafts.clear(), emit()), []);
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className={cn("text-xs", list.length ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
+        {list.length ? `${waiting} ô chưa lưu${failed ? `, ${failed} ô lỗi` : ""}` : "Gõ hết các ô rồi bấm Lưu"}
+      </span>
+      <Button size="sm" disabled={!list.length || busy} onClick={save} title="Lưu tất cả ô đã gõ (Ctrl+S)">
+        {busy ? <Loader2 className="animate-spin" /> : <Save />} Lưu{list.length ? ` (${list.length})` : ""}
+      </Button>
+      {list.length ? (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={discard} title="Bỏ các ô đã gõ, trả về số cũ">
+          <Undo2 /> Bỏ thay đổi
+        </Button>
+      ) : null}
     </div>
   );
 }

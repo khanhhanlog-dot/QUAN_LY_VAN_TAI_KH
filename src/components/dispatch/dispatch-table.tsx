@@ -47,7 +47,7 @@ import { QuickFreightButton } from "./quick-freight-dialog";
 import { CrewCell } from "./crew-cell";
 import { CustomFieldCell, canInlineEdit } from "./custom-field-cell";
 import { FeeCell } from "./fee-cell";
-import { GridMoneyCell } from "@/components/finance/grid-money-cell";
+import { GridMoneyCell, GridSaveBar } from "@/components/finance/grid-money-cell";
 
 type Col = {
   key: string;
@@ -656,6 +656,7 @@ export function DispatchTable({
             )}
           </span>
           <div className="flex flex-wrap items-center gap-2">
+            {finance ? <GridSaveBar /> : null}
             {canAddField ? <AddFieldButton module="shipments" customRows={[]} label="Thêm cột (trường)" /> : null}
             <ColumnsMenu columns={table.getAllLeafColumns()} label={(c) => meta(c).label} note={(c) => (meta(c).custom ? "bổ sung" : null)} onMove={moveColumn} />
             {exportName ? (
