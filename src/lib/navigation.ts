@@ -48,6 +48,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/tong-chi", label: "Tổng chi theo nhóm", icon: "PieChart", anyOf: ["reports.view"] },
       { href: "/phe-duyet", label: "Phê duyệt", icon: "BadgeCheck", anyOf: ["approvals.view"] },
       { href: "/bao-cao", label: "Báo cáo", icon: "BarChart3", anyOf: ["reports.view"] },
+      { href: "/bao-cao/nhap-thu-chi", label: "Nhập doanh thu và chi phí", icon: "Calculator", anyOf: ["reports.view", "receivables.view", "expenses.view"] },
     ],
   },
   {

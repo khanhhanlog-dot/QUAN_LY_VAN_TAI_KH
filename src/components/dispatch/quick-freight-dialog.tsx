@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { BellRing, CircleDollarSign, Loader2, Lock, Receipt, Truck } from "lucide-react";
+import { BellRing, CircleDollarSign, Loader2, Lock, Receipt, Truck, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,7 +10,8 @@ import { FeesEditor, countFeeFiles, feeTotals, feesPayload, newFee, numText, upl
 import { saveShipmentFees } from "@/app/(app)/dieu-phoi/actions";
 import { CarrierCostsEditor, carrierFormFrom, carrierFormPayload, carrierFormTotal, type CarrierForm } from "@/components/finance/carrier-dialogs";
 import { saveCarrierCosts } from "@/lib/finance/carrier-actions";
-import { loadQuickFreight, saveQuickFreightPrice, type QuickFreight } from "@/lib/finance/quick-freight-actions";
+import { loadQuickFreight, loadTripCosts, saveQuickFreightPrice, type QuickFreight, type TripCostsData } from "@/lib/finance/quick-freight-actions";
+import { TripCostsCard } from "@/app/(app)/chuyen-xe/[id]/trip-costs-card";
 import { createClient } from "@/lib/supabase/client";
 import { parseNumberVN } from "@/lib/entities/record";
 import { formatDate, formatNumber, formatVND } from "@/lib/format";
@@ -36,26 +37,79 @@ const FUEL_CALC = ["freight_revenue", "unit_price", "total_revenue"];
  * Tờ khai, Bốc xếp…) và, với chuyến chạy 3PL, phần Chi phí trả 3PL. Dùng ở chi tiết chuyến, Điều phối, Quản lý chuyến.
  * Mở khung thì nhận quyền sửa chuyến (khóa 0061): người khác đang sửa thì chỉ xem.
  */
-export function QuickFreightButton({ shipmentId, code, compact, className }: { shipmentId: string; code: string; compact?: boolean; className?: string }) {
+export function QuickFreightButton({
+  shipmentId,
+  code,
+  compact,
+  className,
+  label,
+  carrierFirst,
+  onSaved,
+  trigger = "button",
+  withCosts,
+}: {
+  shipmentId: string;
+  code: string;
+  /** "code": hiện thành chữ Mã chuyến bấm được (bảng Nhập doanh thu và chi phí) */
+  trigger?: "button" | "code";
+  /** Thêm tab Chi phí đầu ra (chi phí chuyến theo danh mục) */
+  withCosts?: boolean;
+  compact?: boolean;
+  className?: string;
+  /** Chữ trên nút (mặc định "Nhập cước" / "Cước") */
+  label?: string;
+  /** Mở sẵn tab Chi phí trả 3PL (màn hình Xe thuê ngoài 3PL) */
+  carrierFirst?: boolean;
+  onSaved?: () => void;
+}) {
   const [open, setOpen] = useState(false);
+  const dialog = open ? <QuickFreightDialog shipmentId={shipmentId} code={code} carrierFirst={carrierFirst} withCosts={withCosts} onSaved={onSaved} onClose={() => setOpen(false)} /> : null;
+  if (trigger === "code")
+    return (
+      <>
+        <button
+          type="button"
+          className="font-medium whitespace-nowrap text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid"
+          title={`Bấm để nhập toàn bộ doanh thu và chi phí chuyến ${code}`}
+          onClick={() => setOpen(true)}
+        >
+          {code}
+        </button>
+        {dialog}
+      </>
+    );
   return (
     <>
       <Button
         variant={compact ? "ghost" : "outline"}
         size="sm"
         className={cn(compact ? "h-7 px-2" : undefined, className)}
-        title={`Nhập cước, phí thu khách và chi phí 3PL chuyến ${code}`}
+        title={carrierFirst ? `Nhập cước, chi hộ, chi phí khác trả nhà xe 3PL chuyến ${code}` : `Nhập cước, phí thu khách và chi phí 3PL chuyến ${code}`}
         onClick={() => setOpen(true)}
       >
-        <CircleDollarSign /> {compact ? "Cước" : "Nhập cước"}
+        {carrierFirst ? <Truck /> : <CircleDollarSign />} {label ?? (compact ? "Cước" : "Nhập cước")}
       </Button>
-      {open ? <QuickFreightDialog shipmentId={shipmentId} code={code} onClose={() => setOpen(false)} /> : null}
+      {dialog}
     </>
   );
 }
 
 /** Khung Nhập cước: chỉ dựng khi mở (bảng nhiều dòng không tải gì trước) */
-function QuickFreightDialog({ shipmentId, code, onClose }: { shipmentId: string; code: string; onClose: () => void }) {
+function QuickFreightDialog({
+  shipmentId,
+  code,
+  carrierFirst,
+  withCosts,
+  onSaved,
+  onClose,
+}: {
+  shipmentId: string;
+  code: string;
+  carrierFirst?: boolean;
+  withCosts?: boolean;
+  onSaved?: () => void;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const open = true;
   const setOpen = (o: boolean) => {
@@ -63,7 +117,14 @@ function QuickFreightDialog({ shipmentId, code, onClose }: { shipmentId: string;
   };
   const [data, setData] = useState<QuickFreight | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"customer" | "carrier">("customer");
+  const [tab, setTab] = useState<"customer" | "carrier" | "costs">("customer");
+  const [costs, setCosts] = useState<TripCostsData | null>(null);
+  const [costsErr, setCostsErr] = useState<string | null>(null);
+  const loadCosts = () =>
+    void loadTripCosts(shipmentId).then((r) => {
+      if (r.ok) setCosts(r.data ?? null);
+      else setCostsErr(r.error);
+    });
   const [price, setPrice] = useState<Price>({ unitPrice: "", fuelRate: "", surcharge: "" });
   const [fees, setFees] = useState<FeeLine[]>([]);
   const [files, setFiles] = useState<FeeFiles>({});
@@ -106,12 +167,14 @@ function QuickFreightDialog({ shipmentId, code, onClose }: { shipmentId: string;
     );
     setFiles({});
     setCarrier(d.carrier ? carrierFormFrom(d.carrier) : null);
+    if (carrierFirst && d.carrier) setTab("carrier");
     setDirty({ price: false, fees: false, carrier: false });
   }
 
   useEffect(() => {
     let alive = true;
     void loadQuickFreight(shipmentId).then((r) => alive && apply(r));
+    if (withCosts) loadCosts();
     return () => {
       alive = false;
     };
@@ -215,6 +278,7 @@ function QuickFreightDialog({ shipmentId, code, onClose }: { shipmentId: string;
       }
       toast.success(done.length ? `Chuyến ${data.code}: đã lưu ${done.join(", ")}.` : "Không có gì thay đổi.");
       setOpen(false);
+      onSaved?.();
       router.refresh();
     });
   }
@@ -225,7 +289,7 @@ function QuickFreightDialog({ shipmentId, code, onClose }: { shipmentId: string;
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
         <DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Nhập cước chuyến {code}</DialogTitle>
+            <DialogTitle>{withCosts ? `Nhập doanh thu và chi phí chuyến ${code}` : `Nhập cước chuyến ${code}`}</DialogTitle>
             <DialogDescription>
               {data ? (
                 <>
@@ -264,12 +328,15 @@ function QuickFreightDialog({ shipmentId, code, onClose }: { shipmentId: string;
                 </div>
               ) : null}
 
-              {data.carrier ? (
+              {data.carrier || withCosts ? (
                 <div className="flex flex-wrap gap-1 border-b" role="tablist">
                   {(
                     [
-                      ["customer", <Receipt key="i" className="size-4" />, "Cước & phí thu khách", formatVND(transport + totals.revenue - totals.byRole.freight + totals.passThrough)],
-                      ["carrier", <Truck key="i" className="size-4" />, "Chi phí trả 3PL", carrier ? formatVND(carrierFormTotal(carrier)) : ""],
+                      ["customer", <Receipt key="i" className="size-4" />, withCosts ? "Doanh thu (cước & phí thu khách)" : "Cước & phí thu khách", formatVND(transport + totals.revenue - totals.byRole.freight + totals.passThrough)],
+                      ...(withCosts
+                        ? ([["costs", <Wallet key="i" className="size-4" />, "Chi phí đầu ra", costs ? formatVND(costs.costs.filter((c) => c.status === "approved" || c.status === "pending").reduce((a, c) => a + Number(c.amount), 0)) : ""]] as const)
+                        : []),
+                      ...(data.carrier ? ([["carrier", <Truck key="i" className="size-4" />, "Chi phí trả 3PL", carrier ? formatVND(carrierFormTotal(carrier)) : ""]] as const) : []),
                     ] as const
                   ).map(([k, icon, label, sum]) => (
                     <button
@@ -369,6 +436,27 @@ function QuickFreightDialog({ shipmentId, code, onClose }: { shipmentId: string;
                 </dl>
               </fieldset>
 
+              {withCosts ? (
+                <div className={cn(tab !== "costs" && "hidden")}>
+                  {costs ? (
+                    <TripCostsCard
+                      embedded
+                      shipmentId={data.id}
+                      shipmentCode={data.code}
+                      costs={costs.costs}
+                      approvable={costs.approvable}
+                      canCreate={costs.canCreate}
+                      canCancel={costs.canCancel}
+                      canCancelOwnPending={costs.canCancelOwnPending}
+                      onChanged={loadCosts}
+                    />
+                  ) : (
+                    <p className="py-6 text-sm text-muted-foreground">{costsErr ?? "Đang tải chi phí đầu ra…"}</p>
+                  )}
+                  <p className="mt-2 text-xs text-muted-foreground">Chi phí đầu ra lưu bằng nút Lưu chi phí trong tab này. Khoản mới chờ Giám đốc duyệt, chỉ khoản đã duyệt trừ lời/lỗ.</p>
+                </div>
+              ) : null}
+
               {data.carrier && carrier ? (
                 <fieldset disabled={readOnly || !canCarrier} className={cn("space-y-3", tab !== "carrier" && "hidden")}>
                   <p className="text-sm text-muted-foreground">
@@ -395,9 +483,11 @@ function QuickFreightDialog({ shipmentId, code, onClose }: { shipmentId: string;
             <Button variant="outline" disabled={pending} onClick={() => setOpen(false)}>
               Đóng
             </Button>
-            <Button disabled={pending || loading || !data || readOnly || (!data.canEditFees && !canCarrier)} onClick={save}>
-              {pending ? <Loader2 className="animate-spin" /> : null} Lưu cước
-            </Button>
+            {tab !== "costs" ? (
+              <Button disabled={pending || loading || !data || readOnly || (!data.canEditFees && !canCarrier)} onClick={save}>
+                {pending ? <Loader2 className="animate-spin" /> : null} {withCosts ? (data?.carrier ? "Lưu doanh thu và chi phí 3PL" : "Lưu doanh thu") : "Lưu cước"}
+              </Button>
+            ) : null}
           </DialogFooter>
         </DialogContent>
       </Dialog>

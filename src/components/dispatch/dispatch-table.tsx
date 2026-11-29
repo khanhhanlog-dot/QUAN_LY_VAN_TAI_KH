@@ -47,6 +47,7 @@ import { QuickFreightButton } from "./quick-freight-dialog";
 import { CrewCell } from "./crew-cell";
 import { CustomFieldCell, canInlineEdit } from "./custom-field-cell";
 import { FeeCell } from "./fee-cell";
+import { GridMoneyCell } from "@/components/finance/grid-money-cell";
 
 type Col = {
   key: string;
@@ -60,6 +61,8 @@ type Col = {
   custom?: boolean;
   /** Ghi chú khi rê chuột lên tiêu đề */
   hint?: string;
+  /** Màu tiêu đề: doanh thu / chi phí / tổng hợp (bảng Nhập doanh thu và chi phí) */
+  tone?: "rev" | "cost" | "sum";
   sort?: (r: ShipmentListRow) => SortVal;
   /** Giá trị khi xuất Excel (mặc định lấy giá trị sắp xếp) */
   text?: (r: ShipmentListRow, now: number) => string | number | null;
@@ -295,7 +298,17 @@ const BASE_COLS: Col[] = [
   { key: "notes", label: "Ghi chú", width: 200, defaultHidden: true, sort: (r) => r.notes, render: (r) => <div className="truncate" title={r.notes ?? undefined}>{r.notes}</div> },
 ];
 
+/** Cột chuyến của bảng Nhập doanh thu và chi phí (lấy từ bảng Điều phối) */
+const FINANCE_KEYS = ["pickup_at", "shipment_code", "order_code", "customer", "customer_name", "route", "pickup_name", "delivery_name", "empty_return_name", "vehicle_driver", "plate_number", "driver_name", "quantity", "status", "notes"];
+const TONE_HEAD: Record<string, string> = {
+  rev: "!bg-emerald-100 !text-emerald-900 dark:!bg-emerald-950 dark:!text-emerald-100",
+  cost: "!bg-orange-100 !text-orange-900 dark:!bg-orange-950 dark:!text-orange-100",
+  sum: "!bg-sky-100 !text-sky-900 dark:!bg-sky-950 dark:!text-sky-100",
+};
+
 const DEFAULT_PINNED: string[] = [];
+/** Bảng Nhập doanh thu và chi phí: giữ cột Mã chuyến khi cuộn ngang */
+const FINANCE_PINNED = ["shipment_code"];
 /** Bảng chuyến cho màn hình điều phối và chi tiết đơn hàng: kéo đổi cột, sắp xếp, ẩn/hiện, kéo giãn, lưu cấu hình theo người dùng */
 export function DispatchTable({
   rows,
@@ -313,6 +326,7 @@ export function DispatchTable({
   canFillDriver,
   canFreight,
   exportName,
+  mode = "dispatch",
 }: {
   rows: ShipmentListRow[];
   canAssign: boolean;
@@ -338,12 +352,15 @@ export function DispatchTable({
   canFreight?: boolean;
   /** Có thì hiện nút Xuất Excel: tên tệp và tiêu đề trong tệp */
   exportName?: { filename: string; title: string };
+  /** "finance": bảng Nhập doanh thu và chi phí (ô nhập tiền kiểu Excel, bấm Mã chuyến mở khung nhập đủ) */
+  mode?: "dispatch" | "finance";
 }) {
+  const finance = mode === "finance";
   const fillDriver = canFillDriver ?? canAssign;
   const freight = canFreight ?? canAssign;
   const [savePending, startSave] = useTransition();
   const [exportPending, startExport] = useTransition();
-  const showActions = canAssign || canCancel || freight || rows.some((r) => r.can_approve_dispatch || r.driver_id);
+  const showActions = finance || canAssign || canCancel || freight || rows.some((r) => r.can_approve_dispatch || r.driver_id);
   const kindCol = extraColumns.find((c) => c.serviceKind);
   const dropCol = extraColumns.find((c) => c.dropOff);
 
@@ -354,15 +371,23 @@ export function DispatchTable({
       label: c.label,
       width: 140,
       align: c.numeric ? "right" : undefined,
-      custom: !c.visible,
+      custom: !c.visible && !finance,
       defaultHidden: !c.serviceKind && !c.visible,
+      hint: c.hint,
+      tone: c.tone,
       sort: (r) => val(r, c.key)?.[1],
       text: (r) => {
         const v = val(r, c.key);
         return c.numeric && typeof v?.[1] === "number" ? v[1] : (v?.[0] ?? null);
       },
       render: (r) =>
-        c.fee ? (
+        finance && (c.fee || c.money) ? (
+          <FinanceCell c={c} r={r} v={val(r, c.key)} multi={Number(val(r, c.fee ? `feemulti_${c.fee.feeTypeId}` : `expmulti_${c.money?.refId}`)?.[1] ?? 0)} pending={Boolean(c.money?.kind === "expense" && val(r, `exppend_${c.money.refId}`))} canEdit={canAssign || freight} />
+        ) : finance && c.key === "profit" ? (
+          <ProfitText v={val(r, c.key)} />
+        ) : finance && c.key === "entry_state" ? (
+          <EntryState text={val(r, c.key)?.[0] ?? ""} />
+        ) : c.fee ? (
           <FeeCell
             shipmentId={r.id}
             shipmentCode={r.shipment_code}
@@ -392,16 +417,38 @@ export function DispatchTable({
     const list: Col[] = [];
     for (const c of BASE_COLS) {
       if (c.orderOnly && !showOrder) continue;
+      if (finance) {
+        if (!FINANCE_KEYS.includes(c.key)) continue;
+        if (c.key === "shipment_code") list.push({ ...c, render: (r) => <FinanceCode r={r} canOpen={freight} /> });
+        else if (c.key === "vehicle_driver")
+          list.push({
+            ...c,
+            render: (r) => (
+              <>
+                <div className="font-medium whitespace-nowrap">
+                  {r.plate_number ?? <span className="text-muted-foreground">Chưa có xe</span>}
+                  {r.is_3pl ? <Badge variant="purple" className="ml-1.5 px-1.5 py-0 align-middle">3PL</Badge> : null}
+                </div>
+                <div className="truncate text-xs text-muted-foreground">{r.driver_name}</div>
+              </>
+            ),
+          });
+        else if (c.key === "order_code") list.push({ ...c, label: "Số đơn hàng" });
+        else if (c.key === "route" && dropCol)
+          list.push({ ...c, text: (r) => routeText(r, val(r, dropCol.key)?.[0]), render: (r) => routeCell(r, val(r, dropCol.key)?.[0]) });
+        else list.push(c);
+        continue;
+      }
       // Đã có trường "Loại hình vận chuyển" thì cột đó đứng đúng chỗ này
       if (c.key === SERVICE_KIND_PLACEHOLDER) list.push(kindCol ? extra(kindCol) : c);
       else if (c.key === "route" && dropCol)
         list.push({ ...c, text: (r) => routeText(r, val(r, dropCol.key)?.[0]), render: (r) => routeCell(r, val(r, dropCol.key)?.[0]) });
       else list.push(c);
     }
-    for (const c of extraColumns) if (!c.serviceKind) list.push(extra(c));
-    if (showActions) list.push({ key: "actions", label: "Thao tác", width: 230, align: "right", render: () => null });
+    for (const c of extraColumns) if (!c.serviceKind || finance) list.push(extra(c));
+    if (showActions) list.push({ key: "actions", label: finance ? "Nhập đủ" : "Thao tác", width: finance ? 110 : 230, align: "right", render: () => null });
     return list;
-  }, [extraColumns, extraValues, kindCol, dropCol, showOrder, showActions, canAssign, freight]);
+  }, [extraColumns, extraValues, kindCol, dropCol, showOrder, showActions, canAssign, freight, finance]);
 
   const [visibility, setVisibility] = useState<VisibilityState>(() =>
     Object.fromEntries(
@@ -414,7 +461,7 @@ export function DispatchTable({
   );
   const [order, setOrder] = useState<ColumnOrderState>(() => view?.order ?? []);
   const [sizing, setSizing] = useState<ColumnSizingState>(() => view?.widths ?? {});
-  const [pinning, setPinning] = useState<ColumnPinningState>(() => ({ left: view?.pinned ?? DEFAULT_PINNED }));
+  const [pinning, setPinning] = useState<ColumnPinningState>(() => ({ left: view?.pinned ?? (finance ? FINANCE_PINNED : DEFAULT_PINNED) }));
   const [sorting, setSorting] = useState<SortingState>(() => view?.sort ?? []);
   // Giữ cách sắp xếp đang bấm khi mở chi tiết rồi quay lại danh sách (trong cùng tab)
   useEffect(() => {
@@ -442,7 +489,9 @@ export function DispatchTable({
         sortingFn: (a: Row<ShipmentListRow>, b: Row<ShipmentListRow>, id: string) => compareVals(a.getValue<SortVal>(id), b.getValue<SortVal>(id)),
         sortUndefined: "last" as const,
         cell: ({ row }) =>
-          c.key === "actions" ? (
+          c.key === "actions" && finance ? (
+            freight && r_ok(row.original) ? <QuickFreightButton compact shipmentId={row.original.id} code={row.original.shipment_code} label="Nhập đủ" withCosts /> : null
+          ) : c.key === "actions" ? (
             <Actions r={row.original} canAssign={canAssign} canCancel={canCancel} canDelete={canDelete} canFillDriver={fillDriver} canFreight={freight} />
           ) : c.key === "vehicle_day_order" ? (
             <VehicleOrderCell r={row.original} editable={canAssign} />
@@ -450,7 +499,7 @@ export function DispatchTable({
             <DriverPayCell r={row.original} />
           ) : c.key === "delivery_days" ? (
             <DeliveryDaysCell r={row.original} editable={canAssign} />
-          ) : c.key === "vehicle_driver" || c.key === "plate_number" || c.key === "driver_name" ? (
+          ) : !finance && (c.key === "vehicle_driver" || c.key === "plate_number" || c.key === "driver_name") ? (
             <CrewCell r={row.original} editable={canAssign} focus={c.key === "driver_name" ? "driver" : "vehicle"}>
               {c.render(row.original, now)}
             </CrewCell>
@@ -458,7 +507,7 @@ export function DispatchTable({
             c.render(row.original, now)
           ),
       })),
-    [cols, canAssign, canCancel, canDelete, fillDriver, freight, now],
+    [cols, canAssign, canCancel, canDelete, fillDriver, freight, now, finance],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -539,7 +588,7 @@ export function DispatchTable({
       setVisibility(Object.fromEntries(cols.filter((c) => c.defaultHidden).map((c) => [c.key, false])));
       setOrder([]);
       setSizing({});
-      setPinning({ left: DEFAULT_PINNED });
+      setPinning({ left: finance ? FINANCE_PINNED : DEFAULT_PINNED });
       setSorting([]);
       setRowHeight(null);
       toast.success(r.message);
@@ -561,7 +610,7 @@ export function DispatchTable({
     if (data.length === 0) return void toast.error("Không có chuyến nào để xuất.");
     startExport(async () => {
       const r = await exportTableView({
-        sheet: "Điều phối",
+        sheet: finance ? "Doanh thu chi phí" : "Điều phối",
         filename: exportName.filename,
         title: exportName.title,
         columns: leaf.map((c) => {
@@ -662,6 +711,7 @@ export function DispatchTable({
                       className={cn(
                         "relative cursor-grab border-b bg-muted px-2 py-2 font-medium whitespace-nowrap active:cursor-grabbing",
                         c.align === "right" && "text-right",
+                        c.tone && TONE_HEAD[c.tone],
                         col.getIsPinned() && col.getIsLastColumn("left") && "border-r",
                         dragCol === col.id && "opacity-50",
                       )}
@@ -687,7 +737,7 @@ export function DispatchTable({
               {table.getRowModel().rows.map((row) => (
                 <tr key={row.id} style={rowHeight ? { height: rowHeight } : undefined} className="group">
                   {row.getVisibleCells().map((cell, ci) => {
-                    const assigned = isAssignedRow(row.original);
+                    const assigned = !finance && isAssignedRow(row.original);
                     const c = meta(cell.column);
                     return (
                       <td
@@ -803,4 +853,78 @@ function DayOrder({ n }: { n: number }) {
       Chuyến {n}
     </Badge>
   );
+}
+
+const r_ok = (r: ShipmentListRow) => r.status !== "cancelled";
+
+/** Mã chuyến trên bảng Nhập doanh thu và chi phí: bấm mở khung nhập đủ mọi khoản thu, chi */
+function FinanceCode({ r, canOpen }: { r: ShipmentListRow; canOpen: boolean }) {
+  return (
+    <>
+      {canOpen && r_ok(r) ? (
+        <QuickFreightButton shipmentId={r.id} code={r.shipment_code} trigger="code" withCosts />
+      ) : (
+        <span className="font-medium whitespace-nowrap">{r.shipment_code}</span>
+      )}
+      <div className="text-xs">
+        <Link href={`/chuyen-xe/${r.id}`} className="text-muted-foreground hover:text-primary hover:underline">
+          Chi tiết chuyến
+        </Link>
+      </div>
+    </>
+  );
+}
+
+/** Ô tiền của bảng Nhập doanh thu và chi phí */
+function FinanceCell({
+  c,
+  r,
+  v,
+  multi,
+  pending,
+  canEdit,
+}: {
+  c: DispatchExtraColumn;
+  r: ShipmentListRow;
+  v: [string, string | number | null] | undefined;
+  multi: number;
+  pending: boolean;
+  canEdit: boolean;
+}) {
+  const kind = c.fee ? (c.fee.part === "ref" ? "fee_ref" : "fee") : c.money!.kind;
+  const live = r_ok(r);
+  // Giá, phí thu khách: khóa khi chuyến đã lập công nợ phải thu. Chi phí 3PL: chỉ chuyến 3PL.
+  const applies = kind === "carrier" ? r.is_3pl : true;
+  const billedLock = (kind === "price" || kind === "fuel" || kind === "fee" || kind === "fee_ref") && r.billed;
+  const locked = !live
+    ? "Chuyến đã hủy"
+    : billedLock
+      ? "Chuyến đã lập công nợ phải thu, không sửa giá và phí thu khách"
+      : multi > 1
+        ? `Có ${multi} khoản cùng loại: bấm Mã chuyến để sửa từng khoản`
+        : null;
+  return (
+    <GridMoneyCell
+      kind={kind}
+      shipmentId={r.id}
+      code={r.shipment_code}
+      refId={c.fee ? c.fee.feeTypeId : c.money!.refId}
+      label={c.label}
+      value={typeof v?.[1] === "number" ? v[1] : null}
+      text={v?.[0] ?? ""}
+      editable={canEdit && Boolean(applies)}
+      locked={applies ? locked : "Chỉ nhập cho chuyến xe thuê ngoài 3PL"}
+      pending={pending}
+    />
+  );
+}
+
+function ProfitText({ v }: { v: [string, string | number | null] | undefined }) {
+  if (!v || typeof v[1] !== "number") return null;
+  return <span className={cn("font-semibold tabular-nums", v[1] < 0 ? "text-destructive" : "text-emerald-700 dark:text-emerald-400")}>{v[0]}</span>;
+}
+
+function EntryState({ text }: { text: string }) {
+  if (!text) return null;
+  return <Badge variant={text === "Đã nhập đủ" ? "success" : "warning"}>{text}</Badge>;
 }
