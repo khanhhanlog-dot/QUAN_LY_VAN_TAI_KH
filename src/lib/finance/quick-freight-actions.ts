@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { ActionError, requirePermission, runAction, type ActionResult } from "@/lib/auth/action";
 import { isUuid, parseNumberVN } from "@/lib/entities/record";
+import { formatNumber } from "@/lib/format";
 import type { ShipmentFee } from "@/app/(app)/chuyen-xe/[id]/fees-dialog";
 import type { CarrierCost } from "@/components/finance/carrier-dialogs";
 import type { TripCost } from "@/app/(app)/chuyen-xe/[id]/trip-costs-card";
@@ -219,7 +220,7 @@ const fieldSchema = z.object({
  * Nhập MỘT ô Đơn giá hoặc % hỗ trợ dầu ngay trên bảng Nhập doanh thu và chi phí.
  * Cùng quy tắc với khung Nhập cước: chặn chuyến hủy / đã lập công nợ; tiền dầu do CSDL tự tính lại.
  */
-export async function setTripPriceField(input: z.input<typeof fieldSchema>): Promise<ActionResult> {
+export async function setTripPriceField(input: z.input<typeof fieldSchema>): Promise<ActionResult<string | void>> {
   return runAction(async () => {
     await requirePermission("shipments.update", "dispatch.update");
     const p = fieldSchema.safeParse(input);
@@ -239,7 +240,21 @@ export async function setTripPriceField(input: z.input<typeof fieldSchema>): Pro
     if (curErr) throw curErr;
     if (!cur) throw new ActionError("Không tìm thấy chuyến.");
     if (cur.status === "cancelled") throw new ActionError("Chuyến đã hủy, không sửa được giá.");
-    if (cur.receivable_id) throw new ActionError("Chuyến đã lập công nợ phải thu, không sửa được giá.");
+    if (cur.receivable_id) {
+      if (!isRate) throw new ActionError("Chuyến đã lập công nợ phải thu, không sửa được đơn giá.");
+      // % dầu sai từ trước (mặc định 39%): cho sửa, phiếu công nợ tự cộng/trừ phần chênh lệch tiền dầu (0077)
+      const { data: fx, error: fxErr } = await supabase.rpc("set_billed_shipment_fuel_rate", { p_shipment_id: shipmentId, p_rate: v });
+      if (fxErr) {
+        if (fxErr.code === "PGRST202" || /set_billed_shipment_fuel_rate/.test(fxErr.message))
+          throw new ActionError("Cơ sở dữ liệu chưa nâng cấp để sửa % dầu chuyến đã lập công nợ. Báo quản trị chạy tệp nâng cấp.");
+        throw fxErr;
+      }
+      revalidatePath(`/chuyen-xe/${shipmentId}`);
+      revalidatePath("/bao-cao", "layout");
+      revalidatePath("/cong-no");
+      const r = fx as { receivable_code: string; receivable_amount: number };
+      return `Công nợ ${r.receivable_code} cập nhật còn ${formatNumber(Number(r.receivable_amount))} đ.`;
+    }
     const patch: Record<string, unknown> = {};
     if (!isRate) patch.unit_price = v ?? 0;
     else if (v === null) Object.assign(patch, { fuel_support_rate: null, fuel_support_base: null, fuel_support_amount: 0 });
