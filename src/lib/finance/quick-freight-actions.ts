@@ -3,9 +3,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { ActionError, requirePermission, runAction, type ActionResult } from "@/lib/auth/action";
-import { isUuid } from "@/lib/entities/record";
+import { isUuid, parseNumberVN } from "@/lib/entities/record";
 import type { ShipmentFee } from "@/app/(app)/chuyen-xe/[id]/fees-dialog";
 import type { CarrierCost } from "@/components/finance/carrier-dialogs";
+import type { TripCost } from "@/app/(app)/chuyen-xe/[id]/trip-costs-card";
 
 /** Dữ liệu cho khung "Nhập cước" nhanh: giá, phí thu khách, chi phí 3PL của một chuyến */
 export type QuickFreight = {
@@ -157,4 +158,162 @@ export async function saveQuickFreightPrice(input: z.input<typeof priceSchema>):
     revalidatePath("/chuyen-xe");
     revalidatePath("/dieu-phoi", "layout");
   }, "Đã lưu giá chuyến.");
+}
+
+/** Dữ liệu tab "Chi phí đầu ra" trong khung nhập (giống thẻ Chi phí đầu ra ở chi tiết chuyến) */
+export type TripCostsData = {
+  costs: TripCost[];
+  approvable: Record<string, Record<string, unknown>>;
+  canCreate: boolean;
+  canCancel: boolean;
+  canCancelOwnPending: boolean;
+  outsource: { id: string; label: string } | null;
+};
+
+export async function loadTripCosts(shipmentId: string): Promise<ActionResult<TripCostsData | null>> {
+  return runAction(async () => {
+    const me = await requirePermission("expenses.view");
+    if (!isUuid(shipmentId)) throw new ActionError("Dữ liệu không hợp lệ.");
+    const has = (k: string) => me.permissions.has(k as never);
+    const supabase = await createClient();
+    const [expRes, sRes, outRes] = await Promise.all([
+      supabase
+        .from("expense_list")
+        .select("id, code, category_name, group_name, group_sort, amount, status, paid_by, incurred_at, file_count, note, ref_no, approval_request_id, payroll_id")
+        .eq("shipment_id", shipmentId)
+        .order("incurred_at")
+        .order("code"),
+      supabase.from("shipments").select("status").eq("id", shipmentId).maybeSingle(),
+      supabase.from("expense_categories").select("id, name").or("code.eq.OUTSOURCE,legacy_code.eq.OUTSOURCE").eq("is_active", true).limit(1).maybeSingle(),
+    ]);
+    if (expRes.error) throw expRes.error;
+    if (sRes.error) throw sRes.error;
+    if (!sRes.data) throw new ActionError("Không tìm thấy chuyến.");
+    const costs = (expRes.data ?? []) as TripCost[];
+    const pendingIds = costs.filter((e) => e.status === "pending" && e.approval_request_id).map((e) => e.approval_request_id!);
+    const approvable: Record<string, Record<string, unknown>> = {};
+    if (pendingIds.length) {
+      const { data } = await supabase.from("approval_list").select("id, code, amount, can_approve, entity_type, entity_id").in("id", pendingIds);
+      for (const r of data ?? []) if (r.can_approve) approvable[r.id as string] = { ...r, file_count: 0 };
+    }
+    const out = outRes.error ? null : (outRes.data as { id: string; name: string } | null);
+    return {
+      costs,
+      approvable,
+      canCreate: has("expenses.create") && sRes.data.status !== "cancelled",
+      canCancel: has("expenses.update") || has("expenses.delete"),
+      canCancelOwnPending: has("expenses.create"),
+      outsource: out ? { id: String(out.id), label: String(out.name) } : null,
+    };
+  });
+}
+
+const fieldSchema = z.object({
+  shipmentId: z.uuid(),
+  field: z.enum(["unit_price", "fuel_support_rate"]),
+  /** Chữ người dùng gõ (có dấu phẩy hàng nghìn); trống = bỏ */
+  value: z.string().max(30).nullable(),
+});
+
+/**
+ * Nhập MỘT ô Đơn giá hoặc % hỗ trợ dầu ngay trên bảng Nhập doanh thu và chi phí.
+ * Cùng quy tắc với khung Nhập cước: chặn chuyến hủy / đã lập công nợ; tiền dầu do CSDL tự tính lại.
+ */
+export async function setTripPriceField(input: z.input<typeof fieldSchema>): Promise<ActionResult> {
+  return runAction(async () => {
+    await requirePermission("shipments.update", "dispatch.update");
+    const p = fieldSchema.safeParse(input);
+    if (!p.success) throw new ActionError(p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ.");
+    const { shipmentId, field } = p.data;
+    const text = p.data.value?.trim() ?? "";
+    const isRate = field === "fuel_support_rate";
+    let v: number | null = null;
+    if (text) {
+      v = isRate ? parseNumberVN(text) : parseNumberVN(text, true);
+      if (v === null || Number.isNaN(v) || v < 0) throw new ActionError(isRate ? "% hỗ trợ dầu không hợp lệ. Ví dụ: 10 hoặc 12.5" : "Đơn giá không hợp lệ. Ví dụ: 3,800,000");
+      if (isRate && v > 100) throw new ActionError("% hỗ trợ dầu từ 0 đến 100");
+      if (!isRate && v > 100_000_000_000) throw new ActionError("Đơn giá quá lớn");
+    }
+    const supabase = await createClient();
+    const { data: cur, error: curErr } = await supabase.from("shipments").select("status, version, fuel_support_base, receivable_id").eq("id", shipmentId).maybeSingle();
+    if (curErr) throw curErr;
+    if (!cur) throw new ActionError("Không tìm thấy chuyến.");
+    if (cur.status === "cancelled") throw new ActionError("Chuyến đã hủy, không sửa được giá.");
+    if (cur.receivable_id) throw new ActionError("Chuyến đã lập công nợ phải thu, không sửa được giá.");
+    const patch: Record<string, unknown> = {};
+    if (!isRate) patch.unit_price = v ?? 0;
+    else if (v === null) Object.assign(patch, { fuel_support_rate: null, fuel_support_base: null, fuel_support_amount: 0 });
+    else Object.assign(patch, { fuel_support_rate: v }, cur.fuel_support_base ? {} : { fuel_support_base: "freight_revenue" });
+    const { data, error } = await supabase.from("shipments").update(patch).eq("id", shipmentId).eq("version", cur.version).select("id");
+    if (error) throw error;
+    if (!data?.length) throw new ActionError("Chuyến vừa được người khác sửa. Tải lại trang rồi nhập lại.");
+    revalidatePath(`/chuyen-xe/${shipmentId}`);
+    revalidatePath("/chuyen-xe");
+    revalidatePath("/dieu-phoi", "layout");
+    revalidatePath("/bao-cao", "layout");
+  }, "Đã lưu giá chuyến.");
+}
+
+const expenseSchema = z.object({
+  shipmentId: z.uuid(),
+  categoryId: z.uuid(),
+  value: z.string().max(30).nullable(),
+});
+
+/**
+ * Nhập số tiền MỘT hạng mục chi phí đầu ra (vé cầu đường, bồi dưỡng bốc xếp…) ngay trên bảng.
+ * Chưa có khoản → thêm khoản mới (Chi bởi công ty, qua duyệt như nhập ở chi tiết chuyến).
+ * Có đúng 1 khoản → sửa = hủy khoản cũ rồi nhập khoản mới (quy tắc sửa chi phí hiện có). Nhiều khoản → mở khung.
+ */
+export async function setTripExpenseAmount(input: z.input<typeof expenseSchema>): Promise<ActionResult> {
+  return runAction(async () => {
+    await requirePermission("expenses.create");
+    const p = expenseSchema.safeParse(input);
+    if (!p.success) throw new ActionError(p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ.");
+    const { shipmentId, categoryId } = p.data;
+    const text = p.data.value?.trim() ?? "";
+    let amount = 0;
+    if (text) {
+      const v = parseNumberVN(text, true);
+      if (v === null || Number.isNaN(v) || v < 0) throw new ActionError("Số tiền không hợp lệ. Ví dụ: 180,000");
+      if (v > 100_000_000_000) throw new ActionError("Số tiền quá lớn");
+      amount = v;
+    }
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("expense_list")
+      .select("id, amount, status, payroll_id, ref_no, note")
+      .eq("shipment_id", shipmentId)
+      .eq("category_id", categoryId)
+      .in("status", ["pending", "approved"]);
+    if (error) throw error;
+    const live = (data ?? []) as { id: string; amount: number; status: string; payroll_id: string | null; ref_no: string | null; note: string | null }[];
+    if (live.length > 1) throw new ActionError(`Chuyến có ${live.length} khoản chi cùng hạng mục. Bấm Mã chuyến để sửa từng khoản.`);
+    const old = live[0];
+    if ((old ? Number(old.amount) : 0) === amount) return;
+    if (old?.payroll_id) throw new ActionError("Khoản chi này đã vào bảng lương, không sửa được.");
+    if (old) {
+      const { error: e1 } = await supabase.rpc("cancel_shipment_expense", { p_expense_id: old.id, p_reason: "Sửa số tiền trên màn Nhập doanh thu và chi phí" });
+      if (e1) throw e1;
+    }
+    if (amount > 0) {
+      const { error: e2 } = await supabase.rpc("add_shipment_expense", {
+        p_shipment_id: shipmentId,
+        p_category_id: categoryId,
+        p_amount: amount,
+        p_incurred_at: null,
+        p_note: old?.note ?? null,
+        p_paid_by: "company",
+        p_driver_id: null,
+        p_custom: {},
+        p_client_request_id: crypto.randomUUID(),
+        p_supplier_id: null,
+        p_ref_no: old?.ref_no ?? null,
+      });
+      if (e2) throw new ActionError(old ? `Đã hủy khoản cũ nhưng chưa nhập được khoản mới: ${e2.message}` : e2.message);
+    }
+    revalidatePath(`/chuyen-xe/${shipmentId}`);
+    revalidatePath("/bao-cao", "layout");
+    revalidatePath("/chi-phi");
+  }, "Đã lưu chi phí.");
 }

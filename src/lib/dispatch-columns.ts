@@ -23,6 +23,12 @@ export type DispatchExtraColumn = {
   def?: FieldDef;
   /** Cột phí thu khách (số tiền / số hóa đơn) của một loại phí */
   fee?: { feeTypeId: string; part: "amount" | "ref"; name: string };
+  /** Ô nhập tiền trên bảng Nhập doanh thu và chi phí: đơn giá, % dầu, chi phí 3PL, chi phí đầu ra theo hạng mục */
+  money?: { kind: "price" | "fuel" | "carrier" | "expense"; refId?: string };
+  /** Màu tiêu đề cột: doanh thu (xanh lá), chi phí (cam), tổng hợp */
+  tone?: "rev" | "cost" | "sum";
+  /** Ghi chú khi rê chuột lên tiêu đề */
+  hint?: string;
 };
 /** Giá trị theo chuyến: [chữ hiển thị, giá trị để sắp xếp] */
 export type DispatchExtraValues = Record<string, Record<string, [string, string | number | null]>>;

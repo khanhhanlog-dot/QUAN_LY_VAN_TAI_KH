@@ -4,6 +4,9 @@ import { DOCUMENT_STATUS, PRICING_UNITS, SETTLEMENT_STATUS, SHIPMENT_STATUS, TRI
 /** Một dòng của view public.shipment_list */
 export type ShipmentListRow = {
   id: string;
+  /** Bảng Nhập doanh thu và chi phí: chuyến chạy nhà xe 3PL / đã lập công nợ phải thu */
+  is_3pl?: boolean;
+  billed?: boolean;
   shipment_code: string;
   order_id: string;
   order_code: string;

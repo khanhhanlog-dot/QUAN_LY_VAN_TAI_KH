@@ -66,6 +66,10 @@ export function TripCostsCard(props: {
   canCancel: boolean;
   /** Người nhập chỉ hủy được khoản chờ duyệt do mình nhập */
   canCancelOwnPending: boolean;
+  /** Lưu / hủy / duyệt xong (khung Nhập doanh thu và chi phí tải lại dữ liệu) */
+  onChanged?: () => void;
+  /** Đặt trong khung nhập (không viền thẻ, không nút nhảy tới khung 3PL) */
+  embedded?: boolean;
   /** Chuyến xe thuê ngoài 3PL: tiền trả nhà xe nhập ở khung "Chi phí trả 3PL", hiện lại ở đây để đủ chi phí đầu ra */
   carrier?: {
     supplierId: string | null;
@@ -81,6 +85,10 @@ export function TripCostsCard(props: {
   } | null;
 }) {
   const router = useRouter();
+  const refresh = () => {
+    router.refresh();
+    props.onChanged?.();
+  };
   const cr = props.carrier ?? null;
   // Chuyến 3PL: dòng mới tự chọn sẵn hạng mục Thuê xe ngoài (3-PL)
   const defaultCat = cr?.outsource ?? null;
@@ -190,7 +198,7 @@ export function TripCostsCard(props: {
             const left = ds.filter((x) => !done.has(x.key));
             return left.length ? left : [newDraft("company", defaultCat)];
           });
-          router.refresh();
+          refresh();
           return void toast.error(saved ? `Đã lưu ${saved} khoản; khoản tiếp theo lỗi: ${r.error}` : r.error);
         }
         saved++;
@@ -202,12 +210,12 @@ export function TripCostsCard(props: {
       }
       toast.success(saved > 1 ? `Đã lưu ${saved} khoản chi phí` : "Đã lưu chi phí");
       setDrafts([newDraft(filled[filled.length - 1]?.paidBy, defaultCat)]);
-      router.refresh();
+      refresh();
     });
   }
 
   return (
-    <Card className="lg:col-span-3" id="chi-phi-dau-ra">
+    <Card className={props.embedded ? "border-0 shadow-none ring-0" : "lg:col-span-3"} id={props.embedded ? undefined : "chi-phi-dau-ra"}>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
         <div className="space-y-1">
           <CardTitle className="text-base">Chi phí đầu ra của chuyến</CardTitle>
@@ -236,11 +244,13 @@ export function TripCostsCard(props: {
                 (tự lập công nợ phải trả, chỉ tính một lần). Chi phí khác thì đổi hạng mục.
               </p>
             </div>
+            {props.embedded ? null : (
             <Button asChild size="sm" variant="outline">
               <a href="#chi-phi-3pl">
                 <Truck /> {cr.canEdit ? (cr.freight + cr.other + cr.passThrough ? "Sửa cước 3PL" : "Nhập cước 3PL") : "Xem cước 3PL"}
               </a>
             </Button>
+            )}
           </div>
         ) : null}
         <div className="space-y-1.5">
@@ -280,7 +290,7 @@ export function TripCostsCard(props: {
                 </span>
                 <span>{st ? <Badge variant={TONE_BADGE[st.tone!]}>{st.label}</Badge> : c.status}</span>
                 <div className="col-span-2 flex items-center justify-end gap-1 md:col-span-1">
-                  {appr ? <ApprovalRowActions row={appr} onDone={() => router.refresh()} /> : null}
+                  {appr ? <ApprovalRowActions row={appr} onDone={refresh} /> : null}
                   {cancellable ? (
                     <Button type="button" variant="ghost" size="sm" className="h-8 text-destructive" onClick={() => setCancelling(c)} title="Hủy khoản nhập sai (giữ lịch sử)">
                       <Ban /> Hủy
@@ -469,7 +479,7 @@ export function TripCostsCard(props: {
           shipmentId={props.shipmentId}
           onClose={(ok) => {
             setCancelling(null);
-            if (ok) router.refresh();
+            if (ok) refresh();
           }}
         />
       ) : null}
