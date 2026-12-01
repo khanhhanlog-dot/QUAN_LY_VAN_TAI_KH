@@ -26,7 +26,7 @@ import { exportTableView } from "@/lib/table-export-actions";
 import type { TableViewConfig } from "@/lib/entities/types";
 import type { DispatchExtraColumn, DispatchExtraValues } from "@/lib/dispatch-columns";
 import { formatDate, formatNumber } from "@/lib/format";
-import { ASSIGNABLE_STATUSES, CANCELLABLE_STATUSES, LOCKED_STATUSES, shipmentStatus, tripApprovalStatus } from "@/lib/status";
+import { ASSIGNABLE_STATUSES, CANCELLABLE_STATUSES, FAILED_DELIVERY_STATUSES, LOCKED_STATUSES, shipmentStatus, tripApprovalStatus } from "@/lib/status";
 import { ASSIGNED_ROW_CELL, isAssignedRow, isLate, type ShipmentListRow } from "@/lib/shipments";
 import { cn } from "@/lib/utils";
 import { loadSessionSort, saveSessionSort } from "@/lib/list-memory";
@@ -41,6 +41,7 @@ import { VehicleOrderCell } from "./vehicle-order-cell";
 import { DeliveryDaysCell } from "./delivery-days-cell";
 import { DriverPayCell } from "./driver-pay-cell";
 import { CancelDialog, DeleteCancelledButton, RestoreShipmentButton } from "./cancel-dialog";
+import { FailedDeliveryDialog, FailedDeliveryNote, UndoFailedDeliveryButton } from "./failed-delivery-dialog";
 import { ResubmitTripButton, TripApprovalButtons } from "./trip-approval";
 import { DriverInfoButton } from "./driver-info-button";
 import { QuickFreightButton } from "./quick-freight-dialog";
@@ -273,7 +274,8 @@ const BASE_COLS: Col[] = [
     sort: (r) => r.status,
     text: (r, now) =>
       [
-        shipmentStatus(r.status).label,
+        r.failed_delivery_at ? `Giao không thành${r.redelivery_code ? ` (giao lại ${r.redelivery_code})` : ""}` : shipmentStatus(r.status).label,
+        r.redelivery_of_code ? `Giao lại của ${r.redelivery_of_code}` : "",
         r.dispatch_approval === "pending" || r.dispatch_approval === "rejected" ? tripApprovalStatus(r.dispatch_approval).label : "",
         isLate(r, now) ? "Trễ giờ giao" : "",
         r.dispatch_approval === "rejected" && r.dispatch_reject_reason ? `Lý do: ${r.dispatch_reject_reason}` : "",
@@ -283,10 +285,18 @@ const BASE_COLS: Col[] = [
     render: (r, now) => (
       <>
         <div className="flex flex-wrap gap-1">
-          <StatusBadge status={r.status} />
+          {r.failed_delivery_at ? <Badge variant="warning">Giao không thành</Badge> : <StatusBadge status={r.status} />}
           {r.dispatch_approval === "pending" || r.dispatch_approval === "rejected" ? <StatusBadge kind="approval" status={r.dispatch_approval} /> : null}
           {isLate(r, now) ? <Badge variant="destructive">Trễ giờ giao</Badge> : null}
         </div>
+        <FailedDeliveryNote
+          failedAt={r.failed_delivery_at}
+          reason={r.failed_delivery_reason}
+          redeliveryId={r.redelivery_id}
+          redeliveryCode={r.redelivery_code}
+          redeliveryOf={r.redelivery_of}
+          redeliveryOfCode={r.redelivery_of_code}
+        />
         {r.dispatch_approval === "rejected" && r.dispatch_reject_reason ? (
           <div className="mt-0.5 truncate text-xs text-destructive" title={r.dispatch_reject_reason}>
             Lý do: {r.dispatch_reject_reason}
@@ -839,6 +849,12 @@ function Actions({
             <Pencil /> Sửa
           </Link>
         </Button>
+      ) : null}
+      {canAssign && FAILED_DELIVERY_STATUSES.includes(r.status) && !r.failed_delivery_at ? (
+        <FailedDeliveryDialog compact shipmentId={r.id} shipmentCode={r.shipment_code} />
+      ) : null}
+      {canAssign && r.failed_delivery_at ? (
+        <UndoFailedDeliveryButton compact shipmentId={r.id} shipmentCode={r.shipment_code} redeliveryCode={r.redelivery_code} />
       ) : null}
       {canCancel && CANCELLABLE_STATUSES.includes(r.status) ? <CancelDialog compact shipmentId={r.id} shipmentCode={r.shipment_code} /> : null}
       {canCancel && r.status === "cancelled" ? <RestoreShipmentButton compact shipmentId={r.id} shipmentCode={r.shipment_code} /> : null}

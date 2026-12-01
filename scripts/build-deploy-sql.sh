@@ -195,3 +195,5 @@ upgrade nang-cap-sao-luu-theo-gio.sql "Tự động sao lưu dữ liệu theo gi
   supabase/migrations/20261121000076_scheduled_backups.sql
 upgrade nang-cap-sua-dau-chuyen-da-lap-cong-no.sql "Sửa tỷ lệ hỗ trợ dầu của chuyến đã lập công nợ, công nợ tự cập nhật" "to_regprocedure('public.set_billed_shipment_fuel_rate(uuid,numeric)') is not null" \
   supabase/migrations/20261129000077_billed_fuel_rate.sql
+upgrade nang-cap-khach-khong-nhan-giao-lai.sql "Khách không nhận hàng: ghi Giao không thành, tạo chuyến giao lại, hoàn tác" "to_regprocedure('public.mark_failed_delivery(uuid,text,timestamptz)') is not null" \
+  supabase/migrations/20261201000078_failed_delivery_redeliver.sql

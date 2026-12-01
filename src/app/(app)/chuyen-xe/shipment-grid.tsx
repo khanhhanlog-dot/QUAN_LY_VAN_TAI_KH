@@ -34,6 +34,7 @@ import { SortButton, SortStatus } from "@/components/grid/sort-header";
 import { encodeSortParam, nextSortRules, type SortRule } from "@/lib/table-sort";
 import { ASSIGNED_ROW_CELL, DROP_OFF_RE, SHIPMENT_ADV_FIELDS, SHIPMENT_GRID_SORT_KEYS, isAssignedRow, isLate, type ShipmentListRow } from "@/lib/shipments";
 import { StatusBadge } from "@/components/dispatch/status-badge";
+import { FailedDeliveryNote } from "@/components/dispatch/failed-delivery-dialog";
 import { updateShipmentField, type EditableField } from "./actions";
 import { DriverInfoButton } from "@/components/dispatch/driver-info-button";
 import { QuickFreightButton } from "@/components/dispatch/quick-freight-dialog";
@@ -167,9 +168,17 @@ const COLS: Col[] = [
     width: 190,
     render: (r) => (
       <span className="flex flex-wrap gap-1">
-        <StatusBadge status={r.status} />
+        {r.failed_delivery_at ? <Badge variant="warning">Giao không thành</Badge> : <StatusBadge status={r.status} />}
         {r.dispatch_approval === "pending" || r.dispatch_approval === "rejected" ? <StatusBadge kind="approval" status={r.dispatch_approval} /> : null}
         {isLate(r) ? <Badge variant="destructive">Trễ</Badge> : null}
+        <FailedDeliveryNote
+          failedAt={r.failed_delivery_at}
+          reason={r.failed_delivery_reason}
+          redeliveryId={r.redelivery_id}
+          redeliveryCode={r.redelivery_code}
+          redeliveryOf={r.redelivery_of}
+          redeliveryOfCode={r.redelivery_of_code}
+        />
       </span>
     ),
   },
