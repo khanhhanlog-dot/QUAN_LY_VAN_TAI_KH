@@ -39,7 +39,7 @@ export function FailedDeliveryDialog({ shipmentId, shipmentCode, compact }: { sh
         aria-label="Khách không nhận – giao lại"
       >
         <PackageX />
-        {compact ? null : " Khách không nhận – giao lại"}
+        {compact ? " Giao lại" : " Khách không nhận – giao lại"}
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
         <DialogContent className="max-w-lg">

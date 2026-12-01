@@ -29,12 +29,12 @@ import type { FieldDef, TableViewConfig } from "@/lib/entities/types";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { formatDate, formatNumber, formatVND } from "@/lib/format";
-import { LOCKED_STATUSES, PRICING_UNITS } from "@/lib/status";
+import { FAILED_DELIVERY_STATUSES, LOCKED_STATUSES, PRICING_UNITS } from "@/lib/status";
 import { SortButton, SortStatus } from "@/components/grid/sort-header";
 import { encodeSortParam, nextSortRules, type SortRule } from "@/lib/table-sort";
 import { ASSIGNED_ROW_CELL, DROP_OFF_RE, SHIPMENT_ADV_FIELDS, SHIPMENT_GRID_SORT_KEYS, isAssignedRow, isLate, type ShipmentListRow } from "@/lib/shipments";
 import { StatusBadge } from "@/components/dispatch/status-badge";
-import { FailedDeliveryNote } from "@/components/dispatch/failed-delivery-dialog";
+import { FailedDeliveryDialog, FailedDeliveryNote } from "@/components/dispatch/failed-delivery-dialog";
 import { updateShipmentField, type EditableField } from "./actions";
 import { DriverInfoButton } from "@/components/dispatch/driver-info-button";
 import { QuickFreightButton } from "@/components/dispatch/quick-freight-dialog";
@@ -334,6 +334,9 @@ export function ShipmentGrid({
               <div className="flex items-center gap-1">
                 <span className="min-w-0 flex-1 truncate">{c.render(r)}</span>
                 <QuickFreightButton compact shipmentId={r.id} code={r.shipment_code} />
+                {canAssign && FAILED_DELIVERY_STATUSES.includes(r.status) && !r.failed_delivery_at ? (
+                  <FailedDeliveryDialog compact shipmentId={r.id} shipmentCode={r.shipment_code} />
+                ) : null}
               </div>
             );
           if (c.key === "driver_name")
