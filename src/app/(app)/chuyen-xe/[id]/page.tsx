@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { missingColumn } from "@/lib/supabase/missing-column";
 import { isUuid, layoutOf, moduleCustomFields } from "@/lib/entities/record";
 import { formatDate, formatDateTime, formatNumber, formatVND } from "@/lib/format";
-import { ASSIGNABLE_STATUSES, CANCELLABLE_STATUSES, PRICING_UNITS, documentStatus, settlementStatus, shipmentStatus } from "@/lib/status";
+import { ASSIGNABLE_STATUSES, CANCELLABLE_STATUSES, FAILED_DELIVERY_STATUSES, PRICING_UNITS, documentStatus, settlementStatus, shipmentStatus } from "@/lib/status";
 import { isLate, type ShipmentListRow } from "@/lib/shipments";
 import { PageHeader } from "@/components/layout/page-header";
 import { BackToList } from "@/components/layout/list-memory";
@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/dispatch/status-badge";
 import { AssignDialog } from "@/components/dispatch/assign-dialog";
 import { CrewChangeDialog } from "@/components/dispatch/crew-change-dialog";
+import { FailedDeliveryDialog, UndoFailedDeliveryButton } from "@/components/dispatch/failed-delivery-dialog";
 import { CORRECT_CREW_STATUSES, UNACCEPT_STATUSES } from "@/lib/crew-change";
 import { CancelDialog, RestoreShipmentButton } from "@/components/dispatch/cancel-dialog";
 import { ResubmitTripButton, TripApprovalButtons } from "@/components/dispatch/trip-approval";
@@ -259,6 +260,7 @@ async function PageInner({ params }: { params: Promise<{ id: string }> }) {
   const snap = x.pricing_snapshot ?? {};
   const canAssign = me.permissions.has("dispatch.update") && ASSIGNABLE_STATUSES.includes(s.status);
   const canCancel = (me.permissions.has("dispatch.delete") || me.permissions.has("shipments.delete")) && CANCELLABLE_STATUSES.includes(s.status);
+  const canEditTrip = me.permissions.has("dispatch.update") || me.permissions.has("shipments.update");
   const unit = PRICING_UNITS[s.pricing_unit] ?? s.pricing_unit;
   const approvalBlocked = s.status === "assigned" && (s.dispatch_approval === "pending" || s.dispatch_approval === "rejected");
   const canActForDriver =
@@ -274,6 +276,7 @@ async function PageInner({ params }: { params: Promise<{ id: string }> }) {
         title={`Chuyến ${s.shipment_code}`}
         description={
           <span className="flex flex-wrap items-center gap-1.5">
+            {s.failed_delivery_at ? <Badge variant="warning">Giao không thành</Badge> : null}
             <StatusBadge status={s.status} />
             <StatusBadge kind="document" status={s.document_status} />
             <StatusBadge kind="settlement" status={s.settlement_status} />
@@ -322,6 +325,12 @@ async function PageInner({ params }: { params: Promise<{ id: string }> }) {
                     />
                   ))
               : null}
+            {canEditTrip && FAILED_DELIVERY_STATUSES.includes(s.status) && !s.failed_delivery_at ? (
+              <FailedDeliveryDialog shipmentId={s.id} shipmentCode={s.shipment_code} />
+            ) : null}
+            {canEditTrip && s.failed_delivery_at ? (
+              <UndoFailedDeliveryButton shipmentId={s.id} shipmentCode={s.shipment_code} redeliveryCode={s.redelivery_code} />
+            ) : null}
             {canCancel ? <CancelDialog shipmentId={s.id} shipmentCode={s.shipment_code} /> : null}
             {s.status === "cancelled" && (me.permissions.has("dispatch.delete") || me.permissions.has("shipments.delete")) ? (
               <RestoreShipmentButton shipmentId={s.id} shipmentCode={s.shipment_code} />
@@ -330,6 +339,30 @@ async function PageInner({ params }: { params: Promise<{ id: string }> }) {
         }
       />
 
+      {s.failed_delivery_at ? (
+        <p className="mb-4 rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm dark:bg-orange-950/30">
+          <b>Giao không thành</b> (khách không nhận), ghi lúc {formatDateTime(s.failed_delivery_at)}. Lý do: <b>{s.failed_delivery_reason}</b>. Chuyến này không tính cước
+          khách, vẫn tính chi phí và lương chuyến tài xế.
+          {s.redelivery_id && s.redelivery_code ? (
+            <>
+              {" "}Chuyến giao lại:{" "}
+              <Link href={`/chuyen-xe/${s.redelivery_id}`} className="font-medium text-primary underline">
+                {s.redelivery_code}
+              </Link>
+              .
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {s.redelivery_of && s.redelivery_of_code ? (
+        <p className="mb-4 rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm dark:bg-orange-950/30">
+          Chuyến giao lại của chuyến{" "}
+          <Link href={`/chuyen-xe/${s.redelivery_of}`} className="font-medium text-primary underline">
+            {s.redelivery_of_code}
+          </Link>{" "}
+          (khách không nhận lần trước).
+        </p>
+      ) : null}
       {s.status === "cancelled" ? (
         <p className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
           Đã hủy lúc {formatDateTime(x.cancelled_at)}. Lý do: <b>{x.cancel_reason}</b>

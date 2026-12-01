@@ -85,6 +85,13 @@ export type ShipmentListRow = {
   trip_cost?: number | null;
   vehicle_cost?: number | null;
   profit?: number | null;
+  /** Khách không nhận – giao lại (0078): chuyến Giao không thành và chuyến giao lại */
+  failed_delivery_at?: string | null;
+  failed_delivery_reason?: string | null;
+  redelivery_of?: string | null;
+  redelivery_of_code?: string | null;
+  redelivery_id?: string | null;
+  redelivery_code?: string | null;
 };
 
 /** Chuyến đang trễ: quá giờ giao dự kiến mà chưa giao xong */

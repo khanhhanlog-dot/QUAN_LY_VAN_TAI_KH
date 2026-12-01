@@ -1454,3 +1454,43 @@ export async function setVehicleOrder(input: z.input<typeof orderOnlySchema>): P
     revalidatePath("/chuyen-xe", "layout");
   }, "Đã lưu thứ tự xe.");
 }
+
+const failedDeliverySchema = z.object({
+  shipmentId: uuid,
+  reason: z.string().trim().min(3, "Nhập lý do (ít nhất 3 ký tự)").max(500, "Lý do tối đa 500 ký tự"),
+  pickupAt: z.iso.datetime({ offset: true, message: "Ngày giờ nhận hàng không hợp lệ" }).optional().nullable(),
+});
+
+/** Khách không nhận hàng: chuyến đã giao ghi "Giao không thành" (bỏ cước, giữ chi phí, lương chuyến) và tạo chuyến giao lại nháp */
+export async function markFailedDelivery(input: z.input<typeof failedDeliverySchema>): Promise<ActionResult<{ id: string; shipment_code: string }>> {
+  return runAction(async () => {
+    await requirePermission("dispatch.update", "shipments.update");
+    const p = failedDeliverySchema.safeParse(input);
+    if (!p.success) throw new ActionError(p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("mark_failed_delivery", {
+      p_shipment_id: p.data.shipmentId,
+      p_reason: p.data.reason,
+      p_pickup_at: p.data.pickupAt ?? null,
+    });
+    if (error) throw error;
+    revalidatePath("/dieu-phoi", "layout");
+    revalidatePath("/chuyen-xe", "layout");
+    const d = data as { id: string; shipment_code: string };
+    return { id: d.id, shipment_code: d.shipment_code };
+  }, "Đã ghi Giao không thành và tạo chuyến giao lại. Phân công xe, tài xế cho chuyến giao lại.");
+}
+
+/** Hoàn tác "Giao không thành" khi chuyến giao lại chưa chạy */
+export async function undoFailedDelivery(input: { shipmentId: string }): Promise<ActionResult> {
+  return runAction(async () => {
+    await requirePermission("dispatch.update", "shipments.update");
+    const p = z.object({ shipmentId: uuid }).safeParse(input);
+    if (!p.success) throw new ActionError("Chuyến không hợp lệ");
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("undo_failed_delivery", { p_shipment_id: p.data.shipmentId });
+    if (error) throw error;
+    revalidatePath("/dieu-phoi", "layout");
+    revalidatePath("/chuyen-xe", "layout");
+  }, "Đã hoàn tác. Chuyến lấy lại cước, chuyến giao lại chuyển sang Chuyến hủy.");
+}
