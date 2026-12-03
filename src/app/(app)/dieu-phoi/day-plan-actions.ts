@@ -11,7 +11,9 @@ import {
   CONTAINER_NO_RE,
   DAY_PLAN_ADDRESS,
   DAY_PLAN_COLUMNS,
+  DAY_PLAN_MAX_DAYS,
   DAY_PLAN_TITLE,
+  dayPlanDateLabel,
   DROPOFF_FIELD_RE,
   PICKUP_FIELD_RE,
   STUFFING_FIELD_RE,
@@ -24,19 +26,22 @@ import {
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-async function buildPlan(date: string): Promise<DayPlan> {
+async function buildPlan(fromDate: string, toDate?: string): Promise<DayPlan> {
   const me = await requirePermission("dispatch.view");
-  const d = dateSchema.parse(date);
+  let d = dateSchema.parse(fromDate);
+  let to = dateSchema.parse(toDate || fromDate);
+  if (to < d) [d, to] = [to, d];
+  if (addDaysYMD(d, DAY_PLAN_MAX_DAYS - 1) < to) throw new Error(`Chỉ xem tối đa ${DAY_PLAN_MAX_DAYS} ngày một lần, hãy chọn khoảng ngày ngắn hơn.`);
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("shipment_list")
     .select("*")
     .gte("pickup_at", startOfDayVN(d))
-    .lt("pickup_at", startOfDayVN(addDaysYMD(d, 1)))
+    .lt("pickup_at", startOfDayVN(addDaysYMD(to, 1)))
     .neq("status", "cancelled")
     .order("pickup_at")
     .order("shipment_code")
-    .limit(1000);
+    .limit(5000);
   if (error) throw error;
   const list = (data ?? []) as ShipmentListRow[];
   const extras = await dispatchExtraColumns(supabase, me.permissions, list);
@@ -62,8 +67,10 @@ async function buildPlan(date: string): Promise<DayPlan> {
   }
 
   const val = (r: ShipmentListRow, key?: string) => (key ? (extras.values[r.id]?.[key]?.[0] ?? "").trim() : "");
+  const ymdOf = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : "");
   const sorted = [...list].sort(
     (a, b) =>
+      ymdOf(a.pickup_at).localeCompare(ymdOf(b.pickup_at)) ||
       (a.customer_code ?? a.customer_name ?? "").localeCompare(b.customer_code ?? b.customer_name ?? "", "vi") ||
       (a.plate_number ?? "￿").localeCompare(b.plate_number ?? "￿") ||
       (a.vehicle_day_order ?? a.trip_order ?? 99) - (b.vehicle_day_order ?? b.trip_order ?? 99) ||
@@ -85,20 +92,62 @@ async function buildPlan(date: string): Promise<DayPlan> {
       c40: size ? (size === 40 ? 1 : 0) : null,
       kind: val(r, kindKey).toUpperCase(),
       containerNo: val(r, contKey) || (itemConts[r.id] ?? fromNotes).join(", "),
+      ymd: ymdOf(r.pickup_at),
+      order: r.vehicle_day_order ?? r.trip_order ?? null,
+      code: r.shipment_code,
     };
   });
-  return { date: d, rows };
+  return { date: d, from: d, to, rows };
 }
 
-/** Dữ liệu kế hoạch xe một ngày (để xem trước và vẽ ảnh) */
-export async function loadDayPlan(date: string): Promise<ActionResult<DayPlan>> {
-  return runAction(() => buildPlan(date));
+/** Dữ liệu kế hoạch xe theo khoảng ngày nhận (để xem trước, lọc, sắp xếp và vẽ ảnh) */
+export async function loadDayPlan(from: string, to?: string): Promise<ActionResult<DayPlan>> {
+  return runAction(() => buildPlan(from, to));
 }
 
-/** Xuất Excel đúng mẫu "Bảng phân công lịch vận chuyển" */
-export async function exportDayPlan(date: string, address: string, title: string): Promise<ActionResult<{ filename: string; base64: string; count: number }>> {
+const cellSchema = z.union([z.string().max(2000), z.number(), z.null()]).optional();
+const rowsSchema = z
+  .array(
+    z.object({
+      stt: z.number(),
+      date: z.string().max(20),
+      customer: z.string().max(500),
+      driver: z.string().max(500),
+      plate: z.string().max(100),
+      pickup: z.string().max(2000),
+      stuffing: z.string().max(2000),
+      dropoff: z.string().max(2000),
+      c20: z.number().nullable(),
+      c40: z.number().nullable(),
+      kind: z.string().max(200),
+      containerNo: z.string().max(1000),
+      ymd: cellSchema,
+      order: cellSchema,
+      code: cellSchema,
+    }),
+  )
+  .max(5000);
+
+/**
+ * Xuất Excel đúng mẫu "Bảng phân công lịch vận chuyển".
+ * rows: các dòng đang hiện trên màn hình (đã lọc + sắp xếp) để Excel giống hệt bảng xem trước.
+ */
+export async function exportDayPlan(
+  from: string,
+  to: string,
+  address: string,
+  title: string,
+  rows?: DayPlanRow[],
+): Promise<ActionResult<{ filename: string; base64: string; count: number }>> {
   return runAction(async () => {
-    const plan = await buildPlan(date);
+    let plan: DayPlan;
+    if (rows) {
+      await requirePermission("dispatch.view");
+      let f = dateSchema.parse(from);
+      let t = dateSchema.parse(to || from);
+      if (t < f) [f, t] = [t, f];
+      plan = { date: f, from: f, to: t, rows: rowsSchema.parse(rows) as DayPlanRow[] };
+    } else plan = await buildPlan(from, to);
     const addr = address.trim().slice(0, 300) || DAY_PLAN_ADDRESS;
     const head = title.trim().slice(0, 300) || DAY_PLAN_TITLE;
     const n = DAY_PLAN_COLUMNS.length;
@@ -117,7 +166,7 @@ export async function exportDayPlan(date: string, address: string, title: string
     Object.assign(ws.getCell(2, 1), { value: head, font: { ...font, size: 16, bold: true }, alignment: center });
     ws.getRow(2).height = 28;
     ws.mergeCells(3, 1, 3, n);
-    Object.assign(ws.getCell(3, 1), { value: `Ngày ${formatDate(plan.date)}`, font: { ...font, italic: true }, alignment: center });
+    Object.assign(ws.getCell(3, 1), { value: dayPlanDateLabel(plan.from, plan.to), font: { ...font, italic: true }, alignment: center });
 
     // Tiêu đề 2 dòng: nhóm "Tuyến vận tải", "Cont" gộp ngang; các cột khác gộp dọc
     const h1 = 5;
@@ -187,7 +236,7 @@ export async function exportDayPlan(date: string, address: string, title: string
     ws.views = [{ state: "frozen", ySplit: h2 }];
     const buf = await wb.xlsx.writeBuffer();
     return {
-      filename: `ke-hoach-xe_${plan.date}.xlsx`,
+      filename: plan.from === plan.to ? `ke-hoach-xe_${plan.from}.xlsx` : `ke-hoach-xe_${plan.from}_den_${plan.to}.xlsx`,
       base64: Buffer.from(buf as ArrayBuffer).toString("base64"),
       count: plan.rows.length,
     };
