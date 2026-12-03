@@ -16,9 +16,25 @@ export type DayPlanRow = {
   c40: number | null;
   kind: string;
   containerNo: string;
+  /** Ngày nhận yyyy-mm-dd (để sắp xếp đúng khi xem nhiều ngày) */
+  ymd?: string;
+  /** Thứ tự chuyến của xe trong ngày */
+  order?: number | null;
+  /** Mã chuyến (tìm nhanh, sắp xếp phụ) */
+  code?: string;
 };
 
-export type DayPlan = { date: string; rows: DayPlanRow[] };
+/** from/to: khoảng ngày nhận hàng (yyyy-mm-dd), date = from (giữ tương thích) */
+export type DayPlan = { date: string; from: string; to: string; rows: DayPlanRow[] };
+
+/** Số ngày tối đa một lần xem kế hoạch */
+export const DAY_PLAN_MAX_DAYS = 62;
+
+const dmyOf = (ymd: string) => ymd.split("-").reverse().join("/");
+/** Dòng ngày dưới tiêu đề: "Ngày 04/12/2026" hoặc "Từ ngày 04/12/2026 đến ngày 06/12/2026" */
+export function dayPlanDateLabel(from: string, to: string): string {
+  return from === to ? `Ngày ${dmyOf(from)}` : `Từ ngày ${dmyOf(from)} đến ngày ${dmyOf(to)}`;
+}
 
 /** Cột của bảng: [nhãn, nhóm tiêu đề (gộp ô), độ rộng Excel, độ rộng ảnh px] */
 export const DAY_PLAN_COLUMNS: { key: keyof DayPlanRow; label: string; group?: string; xl: number; px: number }[] = [
