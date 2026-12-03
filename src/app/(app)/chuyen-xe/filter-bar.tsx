@@ -47,7 +47,7 @@ export function ShipmentFilterBar({ filters }: { filters: Filters }) {
         <Label htmlFor="f-q" className="text-xs text-muted-foreground">
           Tìm mã chuyến, mã đơn, biển số, tài xế, địa điểm
         </Label>
-        <Input id="f-q" value={v.q} onChange={(e) => setV({ ...v, q: e.target.value })} placeholder="Gõ để tìm…" />
+        <Input id="f-q" value={v.q} onChange={(e) => setV({ ...v, q: e.target.value })} placeholder="Số cont, biển số, mã chuyến, khách…" />
       </div>
       <Button type="submit" className="sm:col-span-2 lg:col-span-1">
         <Search /> Lọc

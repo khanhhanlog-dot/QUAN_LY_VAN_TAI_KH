@@ -45,8 +45,7 @@ export function contSize(name: string | null | undefined): 20 | 40 | null {
 
 /** Số container chuẩn ISO 6346 (4 chữ + 7 số), ví dụ NWSU4222719 */
 export const CONTAINER_NO_RE = /\b[A-Z]{4}\s?\d{6,7}\b/g;
-/** Trường bổ sung "Số cont" / "Số container" (không phải "Số lượng cont") */
-export const CONTAINER_FIELD_RE = /^\s*s[oố]\s*(cont|container)\b/i;
+export { CONTAINER_FIELD_RE } from "@/lib/shipments";
 /** Trường bổ sung chỉ nơi lấy cont / đóng hàng / hạ hàng (nếu công ty tự thêm) */
 export const PICKUP_FIELD_RE = /(n[oơ]i|đi[eể]m)\s*l[aấ]y\s*(cont|container|r[oỗ]ng)/i;
 export const STUFFING_FIELD_RE = /(n[oơ]i|đi[eể]m|kho)\s*(đ[oó]ng|r[uú]t)\s*h[aà]ng/i;

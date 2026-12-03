@@ -6,11 +6,21 @@ import { SHIPMENT_STATUS } from "@/lib/status";
 import { applyConditions, parseConditions, encodeCondition, type AdvField } from "@/lib/advanced-filter";
 import { loadCustomFields, resolveRefLabels, visibleCustomRows } from "@/lib/entities/server";
 import { advancedFields, moduleCustomFields } from "@/lib/entities/record";
-import { shipmentCustomAdvFields } from "@/lib/shipments";
+import { isContainerLabel, shipmentCustomAdvFields } from "@/lib/shipments";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SHIPMENT_ADV_FIELDS, SHIPMENT_DATETIME_FIELDS } from "@/lib/shipments";
 
-export type ShipmentFilters = { tu: string; den: string; tt: string; kh: string; q: string; adv: string[]; extraAdv?: AdvField[] };
+export type ShipmentFilters = {
+  tu: string;
+  den: string;
+  tt: string;
+  kh: string;
+  q: string;
+  adv: string[];
+  extraAdv?: AdvField[];
+  /** Cột JSON thêm vào tìm nhanh (ví dụ custom_fields->>so_cont): gõ số cont là ra chuyến */
+  searchCols?: string[];
+};
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -18,7 +28,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Chuẩn hóa bộ lọc từ URL; mặc định 30 ngày trước đến 7 ngày tới */
-export function parseShipmentFilters(raw: SP, extraAdv: AdvField[] = []): ShipmentFilters {
+export function parseShipmentFilters(raw: SP, extraAdv: AdvField[] = [], searchCols: string[] = []): ShipmentFilters {
   const sp = Object.fromEntries(Object.entries(raw).filter(([k]) => k !== "a").map(([k, v]) => [k, one(v)])) as Record<string, string | undefined>;
   const today = todayVN();
   let tu = sp.tu && YMD.test(sp.tu) ? sp.tu : addDaysYMD(today, -30);
@@ -32,6 +42,7 @@ export function parseShipmentFilters(raw: SP, extraAdv: AdvField[] = []): Shipme
     q: sanitizeSearch(sp.q ?? ""),
     adv: parseConditions(raw.a, [...SHIPMENT_ADV_FIELDS, ...extraAdv]).map(encodeCondition),
     extraAdv,
+    searchCols,
   };
 }
 
@@ -41,7 +52,7 @@ export function applyShipmentFilters(query: any, f: ShipmentFilters, opts: { sta
   let q = query.gte("pickup_at", startOfDayVN(f.tu)).lt("pickup_at", startOfDayVN(addDaysYMD(f.den, 1)));
   if (f.kh) q = q.eq("customer_id", f.kh);
   if (f.q) {
-    q = q.or(["shipment_code", "order_code", "customer_name", "plate_number", "driver_name", "pickup_name", "delivery_name", "plan_code", "empty_return_name", "offroute_return_name"].map((c) => `${c}.ilike.*${f.q}*`).join(","));
+    q = q.or(["shipment_code", "order_code", "customer_name", "plate_number", "driver_name", "pickup_name", "delivery_name", "plan_code", "empty_return_name", "offroute_return_name", ...(f.searchCols ?? [])].map((c) => `${c}.ilike.*${f.q}*`).join(","));
   }
   if (f.adv.length) {
     const all = [...SHIPMENT_ADV_FIELDS, ...(f.extraAdv ?? [])];
@@ -60,10 +71,17 @@ export function applyShipmentFilters(query: any, f: ShipmentFilters, opts: { sta
   return q;
 }
 
-/** Trường bổ sung của chuyến mà người dùng được xem: định nghĩa cột + trường tìm kiếm nâng cao */
+const SAFE_KEY = /^[A-Za-z0-9_]+$/;
+
+/** Trường bổ sung của chuyến mà người dùng được xem: định nghĩa cột + trường tìm kiếm nâng cao
+ * + cột "Số cont" (của chuyến và của đơn) để ô tìm nhanh tìm được theo số cont */
 export async function shipmentCustomFields(supabase: SupabaseClient, perms: Set<string>) {
-  const defs = moduleCustomFields("shipments", visibleCustomRows(await loadCustomFields(supabase, "shipments"), perms), perms);
-  return { defs, adv: shipmentCustomAdvFields(advancedFields(defs)) };
+  const [sRows, oRows] = await Promise.all([loadCustomFields(supabase, "shipments"), loadCustomFields(supabase, "transport_orders")]);
+  const defs = moduleCustomFields("shipments", visibleCustomRows(sRows, perms), perms);
+  const oDefs = moduleCustomFields("transport_orders", visibleCustomRows(oRows, perms), perms);
+  const cont = (d: { key: string; label: string; type: string }) => d.type !== "formula" && d.type !== "file" && SAFE_KEY.test(d.key) && isContainerLabel(d.label);
+  const searchCols = [...defs.filter(cont).map((d) => `custom_fields->>${d.key}`), ...oDefs.filter(cont).map((d) => `order_custom_fields->>${d.key}`)];
+  return { defs, adv: shipmentCustomAdvFields(advancedFields(defs)), searchCols };
 }
 
 /** Nhãn của khách hàng, địa điểm, xe… đang dùng trong điều kiện tìm kiếm nâng cao */

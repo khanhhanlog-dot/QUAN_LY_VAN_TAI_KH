@@ -114,6 +114,43 @@ function routeText(r: ShipmentListRow, dropOff?: string) {
     .join("\n");
 }
 
+/** Ô Xe / Tài xế: số xe (kèm số cont nếu có trường "Số cont"), dòng dưới là tài xế */
+function vehicleDriverCell(r: ShipmentListRow, cont?: string) {
+  const tag = cont ? <ContTag no={cont} /> : null;
+  return r.driver_id ? (
+    <>
+      <div className="flex flex-wrap items-center gap-x-1.5 font-medium">
+        <span className="whitespace-nowrap">{r.plate_number ?? <span className="text-muted-foreground">Chưa chọn xe</span>}</span>
+        {tag}
+        {r.vehicle_day_order ? <DayOrder n={r.vehicle_day_order} /> : null}
+      </div>
+      <div className="truncate text-xs text-muted-foreground">{r.driver_name}</div>
+    </>
+  ) : (
+    <div className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
+      <span className="whitespace-nowrap">{r.plate_number ?? "Chưa phân công"}</span>
+      {tag}
+      {r.plate_number && r.vehicle_day_order ? <DayOrder n={r.vehicle_day_order} /> : null}
+    </div>
+  );
+}
+
+function vehicleDriverText(r: ShipmentListRow, cont?: string) {
+  const plate = r.plate_number || r.driver_id
+    ? [r.plate_number ? `${r.plate_number}${r.vehicle_day_order ? ` (chuyến ${r.vehicle_day_order})` : ""}` : "Chưa chọn xe", r.driver_name].filter(Boolean).join(" - ")
+    : "Chưa phân công";
+  return cont ? `${plate} | Cont: ${cont}` : plate;
+}
+
+/** Số cont hiện ngay cạnh số xe (chữ đơn cách, nền vàng nhạt cho dễ nhìn) */
+function ContTag({ no }: { no: string }) {
+  return (
+    <span title={`Số cont: ${no}`} className="rounded bg-amber-100 px-1 font-mono text-[11px] font-semibold leading-4 tracking-tight text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+      {no}
+    </span>
+  );
+}
+
 const BASE_COLS: Col[] = [
   {
     key: "pickup_at",
@@ -212,25 +249,8 @@ const BASE_COLS: Col[] = [
     label: "Xe / Tài xế",
     width: 150,
     sort: (r) => r.plate_number ?? (r.driver_name ? `~${r.driver_name}` : null),
-    text: (r) =>
-      r.plate_number || r.driver_id
-        ? [r.plate_number ? `${r.plate_number}${r.vehicle_day_order ? ` (chuyến ${r.vehicle_day_order})` : ""}` : "Chưa chọn xe", r.driver_name].filter(Boolean).join(" - ")
-        : "Chưa phân công",
-    render: (r) =>
-      r.driver_id ? (
-        <>
-          <div className="font-medium whitespace-nowrap">
-            {r.plate_number ?? <span className="text-muted-foreground">Chưa chọn xe</span>}
-            {r.vehicle_day_order ? <DayOrder n={r.vehicle_day_order} /> : null}
-          </div>
-          <div className="truncate text-xs text-muted-foreground">{r.driver_name}</div>
-        </>
-      ) : (
-        <span className="whitespace-nowrap text-muted-foreground">
-          {r.plate_number ?? "Chưa phân công"}
-          {r.plate_number && r.vehicle_day_order ? <DayOrder n={r.vehicle_day_order} /> : null}
-        </span>
-      ),
+    text: (r) => vehicleDriverText(r),
+    render: (r) => vehicleDriverCell(r),
   },
   { key: "plate_number", label: "Biển số", width: 100, defaultHidden: true, sort: (r) => r.plate_number, render: (r) => r.plate_number },
   { key: "driver_name", label: "Tài xế", width: 150, defaultHidden: true, sort: (r) => r.driver_name, render: (r) => <div className="truncate">{r.driver_name}</div> },
@@ -373,9 +393,11 @@ export function DispatchTable({
   const showActions = finance || canAssign || canCancel || freight || rows.some((r) => r.can_approve_dispatch || r.driver_id);
   const kindCol = extraColumns.find((c) => c.serviceKind);
   const dropCol = extraColumns.find((c) => c.dropOff);
+  const contCol = extraColumns.find((c) => c.container);
 
   const cols = useMemo<Col[]>(() => {
     const val = (r: ShipmentListRow, key: string) => extraValues[r.id]?.[key];
+    const cont = (r: ShipmentListRow) => (contCol ? val(r, contCol.key)?.[0]?.trim() || undefined : undefined);
     const extra = (c: DispatchExtraColumn): Col => ({
       key: c.key,
       label: c.label,
@@ -433,11 +455,14 @@ export function DispatchTable({
         else if (c.key === "vehicle_driver")
           list.push({
             ...c,
+            width: contCol ? 200 : c.width,
+            text: (r) => vehicleDriverText(r, cont(r)),
             render: (r) => (
               <>
-                <div className="font-medium whitespace-nowrap">
-                  {r.plate_number ?? <span className="text-muted-foreground">Chưa có xe</span>}
-                  {r.is_3pl ? <Badge variant="purple" className="ml-1.5 px-1.5 py-0 align-middle">3PL</Badge> : null}
+                <div className="flex flex-wrap items-center gap-x-1.5 font-medium">
+                  <span className="whitespace-nowrap">{r.plate_number ?? <span className="text-muted-foreground">Chưa có xe</span>}</span>
+                  {cont(r) ? <ContTag no={cont(r)!} /> : null}
+                  {r.is_3pl ? <Badge variant="purple" className="px-1.5 py-0">3PL</Badge> : null}
                 </div>
                 <div className="truncate text-xs text-muted-foreground">{r.driver_name}</div>
               </>
@@ -451,6 +476,8 @@ export function DispatchTable({
       }
       // Đã có trường "Loại hình vận chuyển" thì cột đó đứng đúng chỗ này
       if (c.key === SERVICE_KIND_PLACEHOLDER) list.push(kindCol ? extra(kindCol) : c);
+      else if (c.key === "vehicle_driver" && contCol)
+        list.push({ ...c, width: 200, text: (r) => vehicleDriverText(r, cont(r)), render: (r) => vehicleDriverCell(r, cont(r)) });
       else if (c.key === "route" && dropCol)
         list.push({ ...c, text: (r) => routeText(r, val(r, dropCol.key)?.[0]), render: (r) => routeCell(r, val(r, dropCol.key)?.[0]) });
       else list.push(c);
@@ -458,7 +485,7 @@ export function DispatchTable({
     for (const c of extraColumns) if (!c.serviceKind || finance) list.push(extra(c));
     if (showActions) list.push({ key: "actions", label: finance ? "Nhập đủ" : "Thao tác", width: finance ? 110 : 230, align: "right", render: () => null });
     return list;
-  }, [extraColumns, extraValues, kindCol, dropCol, showOrder, showActions, canAssign, freight, finance]);
+  }, [extraColumns, extraValues, kindCol, dropCol, contCol, showOrder, showActions, canAssign, freight, finance]);
 
   const [visibility, setVisibility] = useState<VisibilityState>(() =>
     Object.fromEntries(

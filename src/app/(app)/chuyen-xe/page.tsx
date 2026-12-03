@@ -52,7 +52,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const [custom, view] = await Promise.all([shipmentCustomFields(supabase, me.permissions), loadTableView(supabase, "shipment_grid", me.id)]);
   // Sắp xếp: theo URL (bấm tiêu đề cột), không có thì theo cấu hình đã lưu; sắp trên toàn bộ kết quả lọc
   const sortRules = sp.sx !== undefined ? parseSortParam(sp.sx, SHIPMENT_GRID_SORT_KEYS) : (view?.sort ?? []).filter((r) => (SHIPMENT_GRID_SORT_KEYS as readonly string[]).includes(r.id)).slice(0, 3);
-  const f = parseShipmentFilters(sp, custom.adv);
+  const f = parseShipmentFilters(sp, custom.adv, custom.searchCols);
   const page = Math.max(1, Math.min(1000, Number(sp.trang) || 1));
   // Chuyến hủy không hiện ở Quản lý chuyến: xem và khôi phục ở danh sách Chuyến hủy
   if (f.tt === "cancelled") redirect(`/dieu-phoi/chuyen-huy?${new URLSearchParams({ tu: f.tu, den: f.den }).toString()}`);

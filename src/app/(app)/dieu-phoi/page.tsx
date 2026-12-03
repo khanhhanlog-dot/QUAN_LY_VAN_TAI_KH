@@ -49,7 +49,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const denRaw = one(raw.den) ?? tuRaw;
   const supabase = await createClient();
   const custom = await shipmentCustomFields(supabase, me.permissions);
-  const f = parseShipmentFilters({ ...raw, tu: tuRaw, den: denRaw }, custom.adv);
+  const f = parseShipmentFilters({ ...raw, tu: tuRaw, den: denRaw }, custom.adv, custom.searchCols);
   if (f.den > addDaysYMD(f.tu, MAX_SPAN - 1)) f.den = addDaysYMD(f.tu, MAX_SPAN - 1);
   const xe = isUuid(one(raw.xe) ?? "") ? one(raw.xe)! : "";
   // Liên kết cũ tới tab Đã hủy: chuyển sang danh sách Chuyến hủy
