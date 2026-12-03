@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { AlertCircle, PiggyBank, Receipt, TrendingUp, Wallet } from "lucide-react";
+import { AlertCircle, FileUp, PiggyBank, Receipt, TrendingUp, Wallet } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { requirePagePermission } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { addDaysYMD, formatDate, formatVND, todayVN } from "@/lib/format";
@@ -88,6 +90,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     return `/bao-cao/nhap-thu-chi?${p.toString()}`;
   };
   const rangeText = f.tu === f.den ? `ngày ${formatDate(f.tu)}` : `từ ${formatDate(f.tu)} đến ${formatDate(f.den)}`;
+  const importHref = href(loc).replace("/bao-cao/nhap-thu-chi?", "/bao-cao/nhap-thu-chi/nhap-excel?");
+  const canImport = ["shipments.update", "dispatch.update", "receivables.create", "expenses.create"].some((k) => me.permissions.has(k as never));
   const canFreight = me.permissions.has("shipments.update") || me.permissions.has("dispatch.update") || me.permissions.has("receivables.create");
 
   return (
@@ -96,6 +100,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <PageHeader
         title="Nhập doanh thu và chi phí"
         description={`Chuyến nhận hàng ${rangeText}. Gõ thẳng vào ô (Enter xuống dòng, Tab sang phải, dán được cả khối từ Excel); bấm Mã chuyến để nhập đủ mọi khoản, chứng từ, ghi chú.`}
+        actions={
+          canImport ? (
+            <Button asChild variant="outline">
+              <Link href={importHref} title="Cập nhật đơn giá, % dầu, phí, chi phí của nhiều chuyến từ file Excel (tìm theo Mã chuyến, không giới hạn tháng)">
+                <FileUp /> Nhập từ Excel
+              </Link>
+            </Button>
+          ) : null
+        }
       />
       <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-5 [&>*]:min-w-0">
         <Kpi icon={TrendingUp} tone="blue" label="Doanh thu" value={formatVND(sum("revenue"))} note={`${rows.length} chuyến đang xem`} />

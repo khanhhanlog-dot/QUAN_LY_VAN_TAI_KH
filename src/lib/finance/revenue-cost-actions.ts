@@ -1,16 +1,19 @@
 "use server";
 import { z } from "zod";
 import { requirePermission, runAction, type ActionResult } from "@/lib/auth/action";
-import { setTripFee } from "@/app/(app)/dieu-phoi/inline-actions";
+import { setTripCustomValue, setTripFee } from "@/app/(app)/dieu-phoi/inline-actions";
 import { setCarrierCostAmount } from "@/lib/finance/carrier-actions";
 import { setTripExpenseAmount, setTripPriceField } from "@/lib/finance/quick-freight-actions";
 
 const changeSchema = z.object({
   key: z.string().max(200),
-  kind: z.enum(["price", "fuel", "fee", "fee_ref", "carrier", "expense"]),
+  kind: z.enum(["price", "fuel", "fee", "fee_ref", "carrier", "expense", "custom"]),
   shipmentId: z.uuid(),
-  refId: z.string().max(100).optional(),
-  value: z.string().max(100).nullable(),
+  /** Trường bổ sung của đơn hàng (nhập Excel): id đơn */
+  orderId: z.uuid().optional(),
+  /** custom: "shipment:<khóa trường>" hoặc "order:<khóa trường>" */
+  refId: z.string().max(120).optional(),
+  value: z.string().max(1000).nullable(),
 });
 const batchSchema = z.array(changeSchema).min(1).max(2000);
 
@@ -20,6 +23,16 @@ export type DraftResult = { key: string; ok: boolean; error?: string; note?: str
 async function saveOne(c: z.infer<typeof changeSchema>): Promise<ActionResult<unknown>> {
   if (c.kind === "price" || c.kind === "fuel") return setTripPriceField({ shipmentId: c.shipmentId, field: c.kind === "price" ? "unit_price" : "fuel_support_rate", value: c.value });
   if (c.kind === "fee" || c.kind === "fee_ref") return setTripFee({ shipmentId: c.shipmentId, feeTypeId: c.refId ?? "", part: c.kind === "fee_ref" ? "ref" : "amount", value: c.value });
+  if (c.kind === "custom") {
+    const ref = c.refId ?? "";
+    const source = ref.slice(0, ref.indexOf(":"));
+    const key = ref.slice(ref.indexOf(":") + 1);
+    if (source === "order") {
+      if (!c.orderId) return { ok: false, error: "Thiếu đơn hàng" };
+      return setTripCustomValue({ source: "order", id: c.orderId, key, value: c.value });
+    }
+    return setTripCustomValue({ source: "shipment", id: c.shipmentId, key, value: c.value });
+  }
   if (c.kind === "carrier") return setCarrierCostAmount({ shipmentId: c.shipmentId, kind: c.refId as "freight" | "pass_through" | "other", value: c.value });
   return setTripExpenseAmount({ shipmentId: c.shipmentId, categoryId: c.refId ?? "", value: c.value });
 }
