@@ -102,7 +102,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         description={`Chuyến nhận hàng ${rangeText}. Gõ thẳng vào ô (Enter xuống dòng, Tab sang phải, dán được cả khối từ Excel); bấm Mã chuyến để nhập đủ mọi khoản, chứng từ, ghi chú.`}
         actions={
           canImport ? (
-            <Button asChild variant="outline">
+            <Button asChild>
               <Link href={importHref} title="Cập nhật đơn giá, % dầu, phí, chi phí của nhiều chuyến từ file Excel (tìm theo Mã chuyến, không giới hạn tháng)">
                 <FileUp /> Nhập từ Excel
               </Link>
@@ -125,6 +125,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           {TABS.map((x) => (
             <TabLink key={x.key} href={href(x.key)} active={loc === x.key} label={x.label} count={all.filter(match[x.key]).length} tone={x.key === "chua-thu" || x.key === "chua-chi" ? "warning" : x.key === "lo" ? "destructive" : undefined} />
           ))}
+          {canImport ? (
+            <Button asChild size="sm" variant="outline" className="ml-auto border-emerald-600 text-emerald-700 dark:text-emerald-400">
+              <Link href={importHref} title="Cập nhật nhiều chuyến từ file Excel">
+                <FileUp /> Nhập từ Excel
+              </Link>
+            </Button>
+          ) : null}
         </div>
         <CardContent className="border-b px-4 py-2 text-xs text-muted-foreground">
           Tiêu đề <b className="text-emerald-700 dark:text-emerald-400">xanh lá</b> = doanh thu thu khách, <b className="text-orange-700 dark:text-orange-400">cam</b> = chi phí chi ra, <b className="text-sky-700 dark:text-sky-400">xanh dương</b> = tổng hợp. Ô gạch chéo = không áp dụng (ví dụ cước 3PL với xe công ty). Hạng mục chi phí khác, phí tờ khai, bốc xếp… bật thêm ở nút Cột.
