@@ -39,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const den0 = denRaw && YMD.test(denRaw) ? denRaw : addDaysYMD(today, 30);
   const supabase = await createClient();
   const custom = await shipmentCustomFields(supabase, me.permissions);
-  const f = parseShipmentFilters({ ...raw, tu: tu0, den: den0, tt: "" }, custom.adv);
+  const f = parseShipmentFilters({ ...raw, tu: tu0, den: den0, tt: "" }, custom.adv, custom.searchCols);
   if (f.den > addDaysYMD(f.tu, MAX_SPAN - 1)) f.den = addDaysYMD(f.tu, MAX_SPAN - 1);
   const xe = isUuid(one(raw.xe) ?? "") ? one(raw.xe)! : "";
   const tx = isUuid(one(raw.tx) ?? "") ? one(raw.tx)! : "";

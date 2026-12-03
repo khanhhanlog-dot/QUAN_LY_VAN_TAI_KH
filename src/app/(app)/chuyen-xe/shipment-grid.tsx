@@ -32,7 +32,7 @@ import { formatDate, formatNumber, formatVND } from "@/lib/format";
 import { FAILED_DELIVERY_STATUSES, LOCKED_STATUSES, PRICING_UNITS } from "@/lib/status";
 import { SortButton, SortStatus } from "@/components/grid/sort-header";
 import { encodeSortParam, nextSortRules, type SortRule } from "@/lib/table-sort";
-import { ASSIGNED_ROW_CELL, DROP_OFF_RE, SHIPMENT_ADV_FIELDS, SHIPMENT_GRID_SORT_KEYS, isAssignedRow, isLate, type ShipmentListRow } from "@/lib/shipments";
+import { ASSIGNED_ROW_CELL, DROP_OFF_RE, SHIPMENT_ADV_FIELDS, isContainerLabel, SHIPMENT_GRID_SORT_KEYS, isAssignedRow, isLate, type ShipmentListRow } from "@/lib/shipments";
 import { StatusBadge } from "@/components/dispatch/status-badge";
 import { FailedDeliveryDialog, FailedDeliveryNote } from "@/components/dispatch/failed-delivery-dialog";
 import { updateShipmentField, type EditableField } from "./actions";
@@ -277,9 +277,18 @@ export function ShipmentGrid({
   const advFields = useMemo(() => [...SHIPMENT_ADV_FIELDS, ...customAdv], [customAdv]);
   const advConds = useMemo(() => parseConditions(adv, advFields), [adv, advFields]);
   const dropDef = useMemo(() => customDefs.find((d) => DROP_OFF_RE.test(d.label.normalize("NFC"))), [customDefs]);
+  // Trường "Số cont": hiện cạnh biển số để dễ tìm
+  const contDef = useMemo(() => customDefs.find((d) => d.type !== "formula" && isContainerLabel(d.label)), [customDefs]);
+  const contOf = useMemo(() => (r: ShipmentListRow) => (contDef ? String(formatValue(contDef, r.custom_fields?.[contDef.key]) ?? "").trim() : ""), [contDef]);
   const allCols = useMemo<Col[]>(
     () => [
-      ...COLS.filter((c) => canSeeProfit || !c.profit).map((c) => (c.key === "route_label" && dropDef ? { ...c, render: (r: ShipmentListRow) => routeWithDropOff(r, dropDef) } : c)),
+      ...COLS.filter((c) => canSeeProfit || !c.profit).map((c) =>
+        c.key === "route_label" && dropDef
+          ? { ...c, render: (r: ShipmentListRow) => routeWithDropOff(r, dropDef) }
+          : c.key === "plate_number" && contDef
+            ? { ...c, label: "Biển số / Số cont", width: 190 }
+            : c,
+      ),
       ...customDefs.map((d) => ({
         key: `cf_${d.key}`,
         label: d.label,
@@ -315,7 +324,7 @@ export function ShipmentGrid({
         };
       }),
     ],
-    [customDefs, canSeeProfit, dropDef, feeColumns, feeValues, canEdit],
+    [customDefs, canSeeProfit, dropDef, contDef, feeColumns, feeValues, canEdit],
   );
 
   const columns = useMemo<ColumnDef<ShipmentListRow>[]>(
@@ -353,7 +362,14 @@ export function ShipmentGrid({
           if (c.key === "plate_number")
             return (
               <CrewCell r={r} editable={canAssign} focus="vehicle">
-                {r.plate_number}
+                <span className="inline-flex flex-wrap items-center gap-x-1.5">
+                  <span className="whitespace-nowrap">{r.plate_number}</span>
+                  {contOf(r) ? (
+                    <span title={`Số cont: ${contOf(r)}`} className="rounded bg-amber-100 px-1 font-mono text-[11px] font-semibold leading-4 tracking-tight text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                      {contOf(r)}
+                    </span>
+                  ) : null}
+                </span>
               </CrewCell>
             );
           if (c.def && canEdit && canInlineEdit(c.def) && r.status !== "cancelled")
@@ -372,7 +388,7 @@ export function ShipmentGrid({
           return editable ? <EditCell row={r} col={c} onSaved={(nr) => setRows((rs) => rs.map((x) => (x.id === nr.id ? nr : x)))} /> : c.render(r);
         },
       })),
-    [canEdit, allCols, canFillDriver, canAssign],
+    [canEdit, allCols, canFillDriver, canAssign, contOf],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library

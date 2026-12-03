@@ -65,7 +65,7 @@ export async function exportShipments(sp: Record<string, string | string[] | und
     const me = await requirePermission("shipments.export");
     const supabase = await createClient();
     const custom = await shipmentCustomFields(supabase, me.permissions);
-    const f = parseShipmentFilters(sp, custom.adv);
+    const f = parseShipmentFilters(sp, custom.adv, custom.searchCols);
     const { data, error } = await applyShipmentFilters(supabase.from("shipment_list").select("*"), f)
       .neq("status", "cancelled")
       .order("pickup_at")

@@ -159,6 +159,11 @@ export const ASSIGNED_ROW_CELL = "bg-violet-100 group-hover:bg-violet-200 dark:b
 /** Nhận ra trường bổ sung "Điểm hạ hàng" (hạ cont hàng) theo tên trường: hiện thêm dòng "Hạ hàng: ..." trong ô Tuyến đường */
 export const DROP_OFF_RE = /h[aạ]\s*(cont\s*)?h[aà]ng/i;
 
+/** Trường bổ sung "Số cont" / "Số container" (không phải "Số lượng cont"): hiện cạnh số xe và tìm nhanh được */
+export const CONTAINER_FIELD_RE = /^\s*s[oố]\s*(cont|container)\b/i;
+/** Có phải trường "Số cont" không (so tên trường đã chuẩn hóa NFC, bỏ đuôi " (đơn)") */
+export const isContainerLabel = (label: string) => CONTAINER_FIELD_RE.test(label.normalize("NFC").replace(/\s*\(đơn\)$/, ""));
+
 /** Cột Quản lý chuyến sắp xếp được trên toàn bộ kết quả lọc (cột thật của view shipment_list, sắp ở máy chủ) */
 export const SHIPMENT_GRID_SORT_KEYS = [
   "pickup_at", "shipment_code", "order_code", "customer_code", "customer_name", "pickup_name", "delivery_name", "route_label",

@@ -108,7 +108,7 @@ export function DispatchFilterBar({
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-80">
           <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-          <Input value={v.q} onChange={(e) => setV({ ...v, q: e.target.value })} placeholder="Mã chuyến, mã đơn, khách, biển số, tài xế, địa điểm…" aria-label="Từ khóa" className="pl-8" />
+          <Input value={v.q} onChange={(e) => setV({ ...v, q: e.target.value })} placeholder="Số cont, biển số, mã chuyến, mã đơn, khách, tài xế, địa điểm…" aria-label="Từ khóa" className="pl-8" />
         </div>
         <Button type="submit" disabled={pending}>
           {pending ? <Loader2 className="animate-spin" /> : <Search />} Lọc
