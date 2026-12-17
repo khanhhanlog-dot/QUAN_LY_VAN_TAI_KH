@@ -78,15 +78,21 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   ]);
   if (listRes.error) throw listRes.error;
   if (sumRes.error) throw sumRes.error;
-  const listRows = await attachDriverPay(supabase, (listRes.data ?? []) as ShipmentListRow[]);
+  const pageRows = (listRes.data ?? []) as ShipmentListRow[];
+  const pageIds = pageRows.map((r) => r.id);
   // Điền nhanh CCCD / GPLX còn thiếu trong hộp Thông tin tài xế
   const canFillDriver = me.permissions.has("dispatch.update") || (me.permissions.has("drivers.view_sensitive") && me.permissions.has("drivers.update"));
   // Lời/lỗ từng chuyến của trang đang xem (chỉ người có quyền xem chi phí hoặc báo cáo)
   const canSeeProfit = me.permissions.has("expenses.view") || me.permissions.has("reports.view");
-  const profitRes =
-    canSeeProfit && listRows.length
-      ? await supabase.from("shipment_profit").select("shipment_id, trip_cost, vehicle_cost, profit").in("shipment_id", listRows.map((r) => r.id))
-      : { data: [] };
+  // Lương chuyến, lời/lỗ và cột phí thu khách chỉ cần mã chuyến của trang: đọc cùng lúc
+  const [listRows, profitRes, fees] = await Promise.all([
+    attachDriverPay(supabase, pageRows),
+    canSeeProfit && pageIds.length
+      ? supabase.from("shipment_profit").select("shipment_id, trip_cost, vehicle_cost, profit").in("shipment_id", pageIds)
+      : Promise.resolve({ data: [] }),
+    // Cột phí thu khách theo loại (phí nâng, phí hạ, cược cont… kèm số hóa đơn), nhập trực tiếp trên bảng
+    tripFeeColumns(supabase, pageIds),
+  ]);
   const profits = new Map(((profitRes.data ?? []) as { shipment_id: string; trip_cost: number; vehicle_cost: number; profit: number }[]).map((p) => [p.shipment_id, p]));
   const rows = listRows.map((r) => {
     const p = profits.get(r.id);
@@ -95,8 +101,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   // Nút chép thông tin tài xế cho các chuyến đang xem (bỏ chuyến hủy, chưa có tài xế)
   const shareIds = rows.filter((r) => r.driver_id && r.status !== "cancelled").map((r) => r.id).slice(0, 500);
   const total = listRes.count ?? rows.length;
-  // Cột phí thu khách theo loại (phí nâng, phí hạ, cược cont… kèm số hóa đơn), nhập trực tiếp trên bảng
-  const fees = await tripFeeColumns(supabase, rows.map((r) => r.id));
   const summary = sumRes.data as Summary;
   const cancelledCount = summary.by_status.cancelled?.count ?? 0;
   const allCount = summary.total - cancelledCount;

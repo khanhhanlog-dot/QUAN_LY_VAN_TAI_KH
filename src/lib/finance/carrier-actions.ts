@@ -1,5 +1,5 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { refresh as refreshPage, revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { ActionError, requirePermission, runAction, type ActionResult } from "@/lib/auth/action";
@@ -32,6 +32,7 @@ function refresh(shipmentId?: string) {
   revalidatePath("/thue-ngoai");
   revalidatePath("/cong-no");
   revalidatePath("/bao-cao");
+  refreshPage();
 }
 
 /** Lưu cước, chi hộ, chi phí khác phải trả nhà xe 3PL của chuyến; tự lập/cập nhật công nợ phải trả */

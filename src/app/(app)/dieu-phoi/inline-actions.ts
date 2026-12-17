@@ -1,5 +1,5 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { ActionError, requirePermission, runAction, type ActionResult } from "@/lib/auth/action";
@@ -53,6 +53,8 @@ export async function setTripCustomValue(input: z.input<typeof schema>): Promise
     if (!saved?.length) throw new ActionError("Dữ liệu vừa được người khác sửa hoặc bạn không có quyền. Tải lại trang rồi thử lại.");
 
     revalidatePath("/dieu-phoi", "layout");
+
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
   }, "Đã lưu.");
 }
@@ -135,6 +137,7 @@ export async function setTripFee(input: z.input<typeof feeSchema>): Promise<Acti
     if (e2) throw e2;
     revalidatePath(`/chuyen-xe/${shipmentId}`);
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
   }, input.part === "ref" ? "Đã lưu số hóa đơn." : "Đã lưu phí.");
 }

@@ -1,6 +1,5 @@
 "use client";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { setVehicleOrder } from "@/app/(app)/dieu-phoi/actions";
@@ -16,7 +15,6 @@ export function VehicleOrderCell({ r, editable }: { r: ShipmentListRow; editable
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
-  const router = useRouter();
   const canEdit = editable && Boolean(r.vehicle_id) && EDITABLE.includes(r.status);
   const shown = r.vehicle_day_order ? (
     <b>{r.vehicle_day_order}</b>
@@ -38,7 +36,6 @@ export function VehicleOrderCell({ r, editable }: { r: ShipmentListRow; editable
       const res = await setVehicleOrder({ shipmentId: r.id, order: n });
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
-      router.refresh();
     });
   }
 

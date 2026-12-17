@@ -1,7 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { setShipmentDriverPay } from "@/app/(app)/dieu-phoi/actions";
@@ -19,7 +18,6 @@ export function DriverPayCell({ r }: { r: ShipmentListRow }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
-  const router = useRouter();
   if (!r.driver_pay_source) return null;
   const src = r.driver_pay_source;
   const entered = src === "manual";
@@ -63,7 +61,6 @@ export function DriverPayCell({ r }: { r: ShipmentListRow }) {
       const res = await setShipmentDriverPay({ shipmentId: r.id, amount: n });
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
-      router.refresh();
     });
   }
 

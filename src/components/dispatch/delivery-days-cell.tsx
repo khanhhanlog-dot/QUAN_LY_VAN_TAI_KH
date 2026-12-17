@@ -1,6 +1,5 @@
 "use client";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { setDeliveryDays } from "@/app/(app)/dieu-phoi/actions";
@@ -14,7 +13,6 @@ export function DeliveryDaysCell({ r, editable }: { r: ShipmentListRow; editable
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
-  const router = useRouter();
   const auto = !r.delivery_days && (r.work_days ?? 1) > 1 ? r.work_days : null;
   const shown = r.delivery_days ? (
     <b>{r.delivery_days}</b>
@@ -36,7 +34,6 @@ export function DeliveryDaysCell({ r, editable }: { r: ShipmentListRow; editable
       const res = await setDeliveryDays({ shipmentId: r.id, days: n });
       if (!res.ok) return void toast.error(res.error);
       toast.success(res.message);
-      router.refresh();
     });
   }
 

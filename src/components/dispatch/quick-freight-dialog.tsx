@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { BellRing, CircleDollarSign, Loader2, Lock, Receipt, Truck, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -110,7 +109,6 @@ function QuickFreightDialog({
   onSaved?: () => void;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const open = true;
   const setOpen = (o: boolean) => {
     if (!o) onClose();
@@ -279,7 +277,6 @@ function QuickFreightDialog({
       toast.success(done.length ? `Chuyến ${data.code}: đã lưu ${done.join(", ")}.` : "Không có gì thay đổi.");
       setOpen(false);
       onSaved?.();
-      router.refresh();
     });
   }
 

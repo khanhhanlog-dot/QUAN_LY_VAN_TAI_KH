@@ -1,5 +1,5 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { ActionError, requirePermission, runAction, type ActionResult } from "@/lib/auth/action";
@@ -158,6 +158,7 @@ export async function saveQuickFreightPrice(input: z.input<typeof priceSchema>):
     revalidatePath(`/chuyen-xe/${d.id}`);
     revalidatePath("/chuyen-xe");
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
   }, "Đã lưu giá chuyến.");
 }
 
@@ -251,6 +252,7 @@ export async function setTripPriceField(input: z.input<typeof fieldSchema>): Pro
       }
       revalidatePath(`/chuyen-xe/${shipmentId}`);
       revalidatePath("/bao-cao", "layout");
+      refresh();
       revalidatePath("/cong-no");
       const r = fx as { receivable_code: string; receivable_amount: number };
       return `Công nợ ${r.receivable_code} cập nhật còn ${formatNumber(Number(r.receivable_amount))} đ.`;
@@ -266,6 +268,7 @@ export async function setTripPriceField(input: z.input<typeof fieldSchema>): Pro
     revalidatePath("/chuyen-xe");
     revalidatePath("/dieu-phoi", "layout");
     revalidatePath("/bao-cao", "layout");
+    refresh();
   }, "Đã lưu giá chuyến.");
 }
 
@@ -329,6 +332,7 @@ export async function setTripExpenseAmount(input: z.input<typeof expenseSchema>)
     }
     revalidatePath(`/chuyen-xe/${shipmentId}`);
     revalidatePath("/bao-cao", "layout");
+    refresh();
     revalidatePath("/chi-phi");
   }, "Đã lưu chi phí.");
 }

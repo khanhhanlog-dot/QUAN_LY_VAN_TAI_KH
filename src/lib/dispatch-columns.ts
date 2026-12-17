@@ -44,6 +44,9 @@ const NUMERIC = ["number", "currency", "percent", "formula"];
  * tính sẵn chữ hiển thị ở máy chủ (công thức, lựa chọn, tham chiếu danh mục).
  */
 export async function dispatchExtraColumns(supabase: SupabaseClient, perms: Set<string>, rows: ShipmentListRow[]) {
+  // Phí thu khách theo loại không phụ thuộc trường bổ sung: đọc song song
+  const feesP = tripFeeColumns(supabase, rows.map((r) => r.id));
+  feesP.catch(() => {});
   const [sRows, oRows] = await Promise.all([loadCustomFields(supabase, "shipments"), loadCustomFields(supabase, "transport_orders")]);
   const sDefs = moduleCustomFields("shipments", visibleCustomRows(sRows, perms), perms).filter((d) => d.type !== "file");
   const oDefs = moduleCustomFields("transport_orders", visibleCustomRows(oRows, perms), perms).filter((d) => d.type !== "file");
@@ -74,7 +77,7 @@ export async function dispatchExtraColumns(supabase: SupabaseClient, perms: Set<
   add(sDefs, "shipment", sRef);
   add(oDefs, "order", oRef);
   // Phí thu khách theo loại (phí nâng, phí hạ, cược cont… kèm số hóa đơn)
-  const fees = await tripFeeColumns(supabase, rows.map((r) => r.id));
+  const fees = await feesP;
   columns.push(...fees.columns);
   for (const [id, v] of Object.entries(fees.values)) Object.assign((values[id] ??= {}), v);
   return { columns, values };

@@ -1,6 +1,5 @@
 "use client";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, RefreshCcw, UserRoundPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -45,7 +44,6 @@ export function CrewChangeDialog({
   const [reason, setReason] = useState("");
   const [dayState, setDayState] = useState<VehicleDayState>({ blocked: false, order: null, others: [] });
   const [pending, start] = useTransition();
-  const router = useRouter();
   const unaccept = mode === "unaccept";
   const vehicleChanged = vehicle.id !== (vehicleId ?? "");
   const changed = vehicleChanged || driver.id !== (driverId ?? "");
@@ -63,7 +61,6 @@ export function CrewChangeDialog({
       toast.success(r.message);
       setOpen(false);
       setReason("");
-      router.refresh();
     });
   }
 

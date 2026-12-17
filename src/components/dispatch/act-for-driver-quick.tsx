@@ -1,7 +1,6 @@
 "use client";
 import { useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Flag, Loader2, Play, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,14 +8,12 @@ import { actForDriver } from "@/app/(app)/dieu-phoi/actions";
 
 /** Nút làm thay tài xế ngay trên dòng Điều phối: Nhận thay → Bắt đầu chạy → Hoàn thành (mở chi tiết chuyến) */
 export function ActForDriverQuick({ shipmentId, code, status }: { shipmentId: string; code: string; status: string }) {
-  const router = useRouter();
   const [pending, start] = useTransition();
   const run = (step: "accept" | "start") =>
     start(async () => {
       const r = await actForDriver({ shipmentId, step });
       if (!r.ok) return void toast.error(r.error);
       toast.success(r.message);
-      router.refresh();
     });
 
   if (status === "assigned")

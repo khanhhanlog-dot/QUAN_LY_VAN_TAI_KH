@@ -1,7 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, PackageX, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +22,6 @@ export function FailedDeliveryDialog({ shipmentId, shipmentCode, compact }: { sh
   const [reason, setReason] = useState("");
   const [pickup, setPickup] = useState("");
   const [pending, start] = useTransition();
-  const router = useRouter();
   return (
     <>
       <Button
@@ -92,7 +90,6 @@ export function FailedDeliveryDialog({ shipmentId, shipmentCode, compact }: { sh
                   if (!r.ok) return void toast.error(r.error);
                   toast.success(r.data?.shipment_code ? `Đã tạo chuyến giao lại ${r.data.shipment_code}. Phân công xe, tài xế cho chuyến này.` : r.message);
                   setOpen(false);
-                  router.refresh();
                 })
               }
             >
@@ -119,7 +116,6 @@ export function UndoFailedDeliveryButton({
 }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
-  const router = useRouter();
   return (
     <>
       <Button
@@ -154,7 +150,6 @@ export function UndoFailedDeliveryButton({
                   if (!r.ok) return void toast.error(r.error);
                   toast.success(r.message);
                   setOpen(false);
-                  router.refresh();
                 })
               }
             >

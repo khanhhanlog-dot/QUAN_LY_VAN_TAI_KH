@@ -1,6 +1,5 @@
 "use client";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Ban, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +22,6 @@ export function CancelDialog({
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [pending, start] = useTransition();
-  const router = useRouter();
   return (
     <>
       <Button
@@ -79,7 +77,6 @@ export function CancelDialog({
                   if (!r.ok) return void toast.error(r.error);
                   toast.success(r.message);
                   setOpen(false);
-                  router.refresh();
                 })
               }
             >
@@ -96,7 +93,6 @@ export function CancelDialog({
 export function RestoreShipmentButton({ shipmentId, shipmentCode, compact }: { shipmentId: string; shipmentCode: string; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
-  const router = useRouter();
   return (
     <>
       <Button variant="outline" size="sm" className={compact ? "h-7 px-2" : undefined} onClick={() => setOpen(true)} title="Khôi phục chuyến đã hủy">
@@ -123,7 +119,6 @@ export function RestoreShipmentButton({ shipmentId, shipmentCode, compact }: { s
                   if (!r.ok) return void toast.error(r.error);
                   toast.success(r.message);
                   setOpen(false);
-                  router.refresh();
                 })
               }
             >
@@ -141,7 +136,6 @@ export function DeleteCancelledButton({ ids, label, compact }: { ids: string[]; 
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [pending, start] = useTransition();
-  const router = useRouter();
   if (ids.length === 0) return null;
   return (
     <>
@@ -191,7 +185,6 @@ export function DeleteCancelledButton({ ids, label, compact }: { ids: string[]; 
                     : "";
                   (d.deleted ? toast.success : toast.warning)(`Đã xóa ${d.deleted} chuyến${d.orders_deleted ? `, ${d.orders_deleted} đơn hàng` : ""}.${kept}`, { duration: kept ? 10000 : 4000 });
                   setOpen(false);
-                  router.refresh();
                 })
               }
             >

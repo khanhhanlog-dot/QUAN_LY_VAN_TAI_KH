@@ -1,6 +1,5 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -49,7 +48,6 @@ export function TripDelegationManager({ info, compact }: { info: DelegationInfo 
   const [endsOn, setEndsOn] = useState("");
   const [note, setNote] = useState("");
   const [pending, start] = useTransition();
-  const router = useRouter();
   const candidates = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (info?.candidates ?? []).filter((c) => !term || `${c.name} ${c.email} ${c.roles ?? ""}`.toLowerCase().includes(term));
@@ -114,7 +112,6 @@ export function TripDelegationManager({ info, compact }: { info: DelegationInfo 
                   setDelegateId("");
                   setEndsOn("");
                   setNote("");
-                  router.refresh();
                 })
               }
             >
@@ -149,7 +146,6 @@ export function TripDelegationManager({ info, compact }: { info: DelegationInfo 
                           const r = await revokeTripDelegation(d.id);
                           if (!r.ok) return void toast.error(r.error);
                           toast.success(r.message);
-                          router.refresh();
                         })
                       }
                     >

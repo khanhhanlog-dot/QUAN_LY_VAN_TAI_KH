@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -81,7 +80,6 @@ function from3plInfo(i: Shipment3plInfo): Form3pl {
 }
 
 function CrewEditor({ r, mode, focus, onDone }: { r: ShipmentListRow; mode: Mode; focus: Focus; onDone: () => void }) {
-  const router = useRouter();
   const [pending, start] = useTransition();
   const [vehicle, setVehicle] = useState({ id: r.vehicle_id ?? "", label: r.plate_number ?? "" });
   const [driver, setDriver] = useState({ id: r.driver_id ?? "", label: r.driver_name ? `${r.driver_name}${r.driver_code ? ` (${r.driver_code})` : ""}` : "" });
@@ -130,7 +128,6 @@ function CrewEditor({ r, mode, focus, onDone }: { r: ShipmentListRow; mode: Mode
     if (!res.ok) return void toast.error(res.error ?? "Không lưu được");
     toast.success(`${r.shipment_code}: ${res.message ?? "đã lưu"}`);
     onDone();
-    router.refresh();
   }
 
   const is3pl = kind === "3pl";
