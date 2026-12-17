@@ -197,3 +197,5 @@ upgrade nang-cap-sua-dau-chuyen-da-lap-cong-no.sql "Sửa tỷ lệ hỗ trợ d
   supabase/migrations/20261129000077_billed_fuel_rate.sql
 upgrade nang-cap-khach-khong-nhan-giao-lai.sql "Khách không nhận hàng: ghi Giao không thành, tạo chuyến giao lại, hoàn tác" "to_regprocedure('public.mark_failed_delivery(uuid,text,timestamptz)') is not null" \
   supabase/migrations/20261201000078_failed_delivery_redeliver.sql
+upgrade nang-cap-huy-chuyen-da-hoan-thanh.sql "Hủy chuyến đã hoàn thành (chạy trùng), khôi phục đúng trạng thái đã giao" "exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'shipments' and column_name = 'cancelled_from_status')" \
+  supabase/migrations/20261217000079_cancel_completed_trip.sql

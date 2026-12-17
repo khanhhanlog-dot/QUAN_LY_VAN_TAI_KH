@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { missingColumn } from "@/lib/supabase/missing-column";
 import { isUuid, layoutOf, moduleCustomFields } from "@/lib/entities/record";
 import { formatDate, formatDateTime, formatNumber, formatVND } from "@/lib/format";
-import { ASSIGNABLE_STATUSES, CANCELLABLE_STATUSES, FAILED_DELIVERY_STATUSES, PRICING_UNITS, documentStatus, settlementStatus, shipmentStatus } from "@/lib/status";
+import { ASSIGNABLE_STATUSES, CANCELLABLE_STATUSES, COMPLETED_CANCELLABLE_STATUSES, FAILED_DELIVERY_STATUSES, PRICING_UNITS, documentStatus, settlementStatus, shipmentStatus } from "@/lib/status";
 import { isLate, type ShipmentListRow } from "@/lib/shipments";
 import { PageHeader } from "@/components/layout/page-header";
 import { BackToList } from "@/components/layout/list-memory";
@@ -259,7 +259,9 @@ async function PageInner({ params }: { params: Promise<{ id: string }> }) {
 
   const snap = x.pricing_snapshot ?? {};
   const canAssign = me.permissions.has("dispatch.update") && ASSIGNABLE_STATUSES.includes(s.status);
-  const canCancel = (me.permissions.has("dispatch.delete") || me.permissions.has("shipments.delete")) && CANCELLABLE_STATUSES.includes(s.status);
+  const canCancelPerm = me.permissions.has("dispatch.delete") || me.permissions.has("shipments.delete");
+  const canCancel = canCancelPerm && CANCELLABLE_STATUSES.includes(s.status);
+  const canCancelCompleted = canCancelPerm && COMPLETED_CANCELLABLE_STATUSES.includes(s.status);
   const canEditTrip = me.permissions.has("dispatch.update") || me.permissions.has("shipments.update");
   const unit = PRICING_UNITS[s.pricing_unit] ?? s.pricing_unit;
   const approvalBlocked = s.status === "assigned" && (s.dispatch_approval === "pending" || s.dispatch_approval === "rejected");
@@ -332,6 +334,7 @@ async function PageInner({ params }: { params: Promise<{ id: string }> }) {
               <UndoFailedDeliveryButton shipmentId={s.id} shipmentCode={s.shipment_code} redeliveryCode={s.redelivery_code} />
             ) : null}
             {canCancel ? <CancelDialog shipmentId={s.id} shipmentCode={s.shipment_code} /> : null}
+            {canCancelCompleted ? <CancelDialog completed shipmentId={s.id} shipmentCode={s.shipment_code} /> : null}
             {s.status === "cancelled" && (me.permissions.has("dispatch.delete") || me.permissions.has("shipments.delete")) ? (
               <RestoreShipmentButton shipmentId={s.id} shipmentCode={s.shipment_code} />
             ) : null}

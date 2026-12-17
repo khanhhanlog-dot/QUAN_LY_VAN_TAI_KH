@@ -26,7 +26,7 @@ import { exportTableView } from "@/lib/table-export-actions";
 import type { TableViewConfig } from "@/lib/entities/types";
 import type { DispatchExtraColumn, DispatchExtraValues } from "@/lib/dispatch-columns";
 import { formatDate, formatNumber } from "@/lib/format";
-import { ASSIGNABLE_STATUSES, CANCELLABLE_STATUSES, FAILED_DELIVERY_STATUSES, LOCKED_STATUSES, shipmentStatus, tripApprovalStatus } from "@/lib/status";
+import { ASSIGNABLE_STATUSES, CANCELLABLE_STATUSES, COMPLETED_CANCELLABLE_STATUSES, FAILED_DELIVERY_STATUSES, LOCKED_STATUSES, shipmentStatus, tripApprovalStatus } from "@/lib/status";
 import { ASSIGNED_ROW_CELL, isAssignedRow, isLate, type ShipmentListRow } from "@/lib/shipments";
 import { cn } from "@/lib/utils";
 import { loadSessionSort, saveSessionSort } from "@/lib/list-memory";
@@ -884,6 +884,7 @@ function Actions({
         <UndoFailedDeliveryButton compact shipmentId={r.id} shipmentCode={r.shipment_code} redeliveryCode={r.redelivery_code} />
       ) : null}
       {canCancel && CANCELLABLE_STATUSES.includes(r.status) ? <CancelDialog compact shipmentId={r.id} shipmentCode={r.shipment_code} /> : null}
+      {canCancel && COMPLETED_CANCELLABLE_STATUSES.includes(r.status) ? <CancelDialog compact completed shipmentId={r.id} shipmentCode={r.shipment_code} /> : null}
       {canCancel && r.status === "cancelled" ? <RestoreShipmentButton compact shipmentId={r.id} shipmentCode={r.shipment_code} /> : null}
       {canDelete && r.status === "cancelled" ? <DeleteCancelledButton compact ids={[r.id]} label={`chuyến ${r.shipment_code}`} /> : null}
     </div>

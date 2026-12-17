@@ -8,7 +8,18 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { cancelShipment, deleteCancelledShipments, restoreShipment } from "@/app/(app)/dieu-phoi/actions";
 
-export function CancelDialog({ shipmentId, shipmentCode, compact }: { shipmentId: string; shipmentCode: string; compact?: boolean }) {
+export function CancelDialog({
+  shipmentId,
+  shipmentCode,
+  compact,
+  completed,
+}: {
+  shipmentId: string;
+  shipmentCode: string;
+  compact?: boolean;
+  /** Chuyến đã giao / đã đóng (chạy trùng): hiện cảnh báo riêng */
+  completed?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [pending, start] = useTransition();
@@ -20,8 +31,8 @@ export function CancelDialog({ shipmentId, shipmentCode, compact }: { shipmentId
         size="sm"
         className={compact ? "h-7 px-2 text-destructive" : "text-destructive"}
         onClick={() => setOpen(true)}
-        aria-label="Hủy chuyến"
-        title="Hủy chuyến"
+        aria-label={completed ? "Hủy chuyến đã hoàn thành" : "Hủy chuyến"}
+        title={completed ? "Hủy chuyến đã hoàn thành (chạy trùng, giao không được...)" : "Hủy chuyến"}
       >
         <Ban />
         {compact ? null : " Hủy chuyến"}
@@ -29,12 +40,31 @@ export function CancelDialog({ shipmentId, shipmentCode, compact }: { shipmentId
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Hủy chuyến {shipmentCode}</DialogTitle>
-            <DialogDescription>Chuyến không bị xóa mà chuyển sang trạng thái Đã hủy, lý do được lưu vào lịch sử. Phân công hiện tại sẽ bị gỡ.</DialogDescription>
+            <DialogTitle>{completed ? "Hủy chuyến đã hoàn thành" : "Hủy chuyến"} {shipmentCode}</DialogTitle>
+            <DialogDescription>
+              {completed
+                ? "Dùng khi chuyến bị tạo trùng hoặc giao không được và đã có chuyến khác giao thay. Chuyến không bị xóa mà chuyển sang danh sách Chuyến hủy, lý do được lưu vào lịch sử."
+                : "Chuyến không bị xóa mà chuyển sang trạng thái Đã hủy, lý do được lưu vào lịch sử. Phân công hiện tại sẽ bị gỡ."}
+            </DialogDescription>
           </DialogHeader>
+          {completed ? (
+            <ul className="list-disc space-y-1 rounded-lg border border-amber-300 bg-amber-50 p-3 pl-7 text-sm dark:bg-amber-950/30">
+              <li>Không tính cước khách và không tính lương chuyến cho tài xế.</li>
+              <li>
+                Chi phí tài xế đã nhập cho chuyến (dầu, bốc xếp, vá vỏ...) <b>vẫn giữ</b> và vẫn được hoàn vào lương vì tiền đã chi thật. Khoản nào không đúng thì hủy riêng
+                khoản đó trên chuyến.
+              </li>
+              <li>Tạm ứng không đổi. Công nợ nhà xe 3PL chưa trả của chuyến tự hủy. Cont không trả về Lập kế hoạch.</li>
+              <li>Không hủy được nếu chuyến đã lập công nợ khách, đã trả tiền nhà xe, hoặc bảng lương tháng đó của tài xế đã lập.</li>
+              <li>Hủy nhầm: vào Chuyến hủy bấm Khôi phục, chuyến trở lại trạng thái đã giao.</li>
+            </ul>
+          ) : null}
           <div className="space-y-1.5">
             <Label htmlFor={`cancel-${shipmentId}`}>Lý do hủy</Label>
-            <Textarea id={`cancel-${shipmentId}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+            <Textarea
+              id={`cancel-${shipmentId}`}
+              placeholder={completed ? "Ví dụ: Giao không được, đã tạo chuyến SDEC-0123 giao lại" : "Ví dụ: Khách hủy đơn"}
+              value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
@@ -78,7 +108,7 @@ export function RestoreShipmentButton({ shipmentId, shipmentCode, compact }: { s
             <DialogTitle>Khôi phục chuyến {shipmentCode}</DialogTitle>
             <DialogDescription>
               Chuyến trở về trạng thái Chưa phân công (giữ nguyên giá, điểm nhận/giao). Đơn hàng đã hủy được mở lại. Nếu cont đã trở về Lập kế hoạch thì được lấy lại khỏi
-              kế hoạch. Sau đó phân công lại xe, tài xế.
+              kế hoạch. Sau đó phân công lại xe, tài xế. Chuyến đã hoàn thành bị hủy thì trở lại đúng trạng thái đã giao / đã đóng, giữ xe và tài xế.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
