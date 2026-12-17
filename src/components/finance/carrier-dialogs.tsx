@@ -1,6 +1,5 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Copy, HandCoins, Loader2, Plus, Trash2, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -334,7 +333,6 @@ export function CarrierCostsDialog(props: {
   customerPassThrough: CustomerPassThrough[];
   paidAmount: number;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<CarrierForm>({ supplier: "", invoice: "", due: "", lines: [] });
   const [pending, start] = useTransition();
@@ -352,7 +350,6 @@ export function CarrierCostsDialog(props: {
       if (!r.ok) return void toast.error(r.error);
       toast.success(r.data?.payable_code ? `${r.message} Công nợ phải trả ${r.data.payable_code}.` : r.message);
       setOpen(false);
-      router.refresh();
     });
 
   return (
@@ -386,7 +383,6 @@ export function CarrierCostsDialog(props: {
 
 /** Trả gộp nhiều chuyến cho một nhà xe: chọn nhà xe → tick các chuyến còn nợ → ghi một lần */
 export function BulkCarrierPayDialog() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [supplier, setSupplier] = useState("");
   const [rows, setRows] = useState<OpenCarrierPayable[] | null>(null);
@@ -539,7 +535,6 @@ export function BulkCarrierPayDialog() {
                   setOpen(false);
                   setSupplier("");
                   setRows(null);
-                  router.refresh();
                 })
               }
             >

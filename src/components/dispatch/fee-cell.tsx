@@ -1,6 +1,5 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { setTripFee } from "@/app/(app)/dieu-phoi/inline-actions";
@@ -39,7 +38,6 @@ export function FeeCell({
   const [val, setVal] = useState("");
   const [pending, start] = useTransition();
   const skipBlur = useRef(false);
-  const router = useRouter();
   const isAmount = part === "amount";
   const what = isAmount ? feeName.toLowerCase() : `số hóa đơn ${feeName.toLowerCase()}`;
 
@@ -59,7 +57,6 @@ export function FeeCell({
       if (!res.ok) return void toast.error(res.error);
       toast.success(`${shipmentCode}: ${res.message ?? "đã lưu"}`);
       setEditing(false);
-      router.refresh();
     });
   }
 

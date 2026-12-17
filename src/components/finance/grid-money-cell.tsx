@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Save, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -223,7 +222,6 @@ export function GridMoneyCell({
 export function GridSaveBar() {
   const all = useDrafts();
   const [busy, start] = useTransition();
-  const router = useRouter();
   const list = [...all.values()];
   const waiting = list.filter((d) => !d.error).length;
   const failed = list.length - waiting;
@@ -245,7 +243,6 @@ export function GridSaveBar() {
         } else drafts.set(r.key, { ...d, error: r.error });
       }
       emit();
-      router.refresh();
       const bad = res.data.filter((r) => !r.ok).length;
       if (ok) toast.success(`Đã lưu ${ok} ô.${notes.length ? ` ${notes.slice(0, 3).join(" · ")}` : ""}`, { duration: notes.length ? 6000 : 2500 });
       if (bad) toast.error(`${bad} ô chưa lưu được (ô viền đỏ). Rê chuột vào ô để xem lý do, sửa rồi bấm Lưu lại.`, { duration: 8000 });

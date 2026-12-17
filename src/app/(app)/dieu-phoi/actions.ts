@@ -1,5 +1,5 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { addDaysYMD, startOfDayVN } from "@/lib/format";
@@ -343,6 +343,7 @@ export async function createOrder(input: CreateOrderInput): Promise<
       ...d.shipments.flatMap((s, i) => (s.vehicleDayOrder && created.shipments[i] ? [{ shipmentId: created.shipments[i].id, order: s.vehicleDayOrder }] : [])),
     ]);
     revalidatePath("/dieu-phoi");
+    refresh();
     revalidatePath("/chuyen-xe");
     return created;
   });
@@ -376,6 +377,7 @@ export async function assignShipment(input: z.input<typeof assignSchema>): Promi
         ...(p.data.vehicleDayOrder !== undefined ? [{ shipmentId: p.data.shipmentId, order: p.data.vehicleDayOrder }] : []),
       ]);
       revalidatePath("/dieu-phoi", "layout");
+      refresh();
       revalidatePath("/chuyen-xe", "layout");
     },
     input.driverId ? "Đã phân công chuyến." : "Đã gỡ phân công.",
@@ -400,6 +402,7 @@ export async function cancelShipment(input: z.input<typeof cancelSchema>): Promi
     });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
   }, "Đã hủy chuyến.");
 }
@@ -437,6 +440,7 @@ export async function actForDriver(input: z.input<typeof actSchema>): Promise<Ac
       });
       if (error) throw error;
       revalidatePath("/dieu-phoi", "layout");
+      refresh();
       revalidatePath("/chuyen-xe", "layout");
     },
     p.success ? msg[p.data.step] : undefined,
@@ -546,6 +550,7 @@ export async function assignShipment3pl(input: z.input<typeof assign3plSchema>):
       throw error;
     }
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
   }, "Đã giao chuyến cho nhà xe 3PL.");
 }
@@ -710,6 +715,7 @@ export async function saveShipmentItems(input: z.input<typeof itemsInput>): Prom
     });
     if (error) throw error;
     revalidatePath(`/chuyen-xe/${p.data.shipmentId}`);
+    refresh();
     return data as number;
   }, "Đã lưu hàng hóa của chuyến.");
 }
@@ -730,6 +736,7 @@ export async function saveShipmentFees(input: z.input<typeof feesInput>): Promis
     if (error) throw error;
     revalidatePath(`/chuyen-xe/${p.data.shipmentId}`);
     revalidatePath("/chuyen-xe");
+    refresh();
     return data as number;
   }, "Đã lưu phí thu khách của chuyến.");
 }
@@ -778,6 +785,7 @@ export async function updateOrderHeader(input: z.input<typeof orderHeaderSchema>
     if (!data?.length) throw new ActionError("Bạn không có quyền sửa đơn hàng này.");
     revalidatePath(`/dieu-phoi/don-hang/${d.orderId}`);
     revalidatePath("/dieu-phoi");
+    refresh();
     revalidatePath("/chuyen-xe");
     return null;
   }, "Đã lưu thay đổi của đơn hàng.");
@@ -1060,6 +1068,7 @@ export async function updateOrderFull(
 
     revalidatePath(`/dieu-phoi/don-hang/${d.orderId}`);
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
     return { created: fresh.length, cancelled, warning, newShipments };
   });
@@ -1181,6 +1190,7 @@ export async function cancelOrder(input: z.input<typeof cancelOrderSchema>): Pro
     });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
     return data as number;
   }, "Đã hủy đơn hàng.");
@@ -1217,6 +1227,7 @@ export async function decideTrips(input: z.input<typeof tripDecisionSchema>): Pr
       }
       if (done === 0 && failed.length) throw new ActionError(failed[0]);
       revalidatePath("/dieu-phoi", "layout");
+      refresh();
       revalidatePath("/chuyen-xe", "layout");
       revalidatePath("/phe-duyet");
       return { done, failed };
@@ -1243,6 +1254,7 @@ export async function resubmitTrip(input: z.input<typeof resubmitSchema>): Promi
     });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
     revalidatePath("/phe-duyet");
   }, "Đã gửi Giám đốc duyệt lại.");
@@ -1274,6 +1286,7 @@ export async function grantTripDelegation(input: z.input<typeof delegationSchema
     if (error) throw error;
     revalidatePath("/phe-duyet");
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
   }, "Đã ủy quyền duyệt chuyến.");
 }
 
@@ -1288,6 +1301,7 @@ export async function revokeTripDelegation(id: string): Promise<ActionResult> {
     if (error) throw error;
     revalidatePath("/phe-duyet");
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
   }, "Đã thu hồi ủy quyền.");
 }
 
@@ -1303,6 +1317,7 @@ export async function restoreShipment(input: z.input<typeof restoreSchema>): Pro
     const { error } = await supabase.rpc("restore_shipment", { p_shipment_id: p.data.shipmentId });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
     revalidatePath("/ke-hoach");
   }, "Đã khôi phục chuyến về Chưa phân công. Phân công lại xe, tài xế.");
@@ -1322,6 +1337,7 @@ export async function deleteCancelledShipments(input: z.input<typeof deleteCance
     const { data, error } = await supabase.rpc("delete_cancelled_shipments", { p_ids: p.data.ids, p_confirm: p.data.confirm });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
     return data as DeleteCancelledResult;
   });
@@ -1356,6 +1372,7 @@ export async function unacceptShipment(input: z.input<typeof crewSchema>): Promi
       await setDayOrders(supabase, [...(d.otherOrders ?? []), ...(d.vehicleDayOrder ? [{ shipmentId: d.shipmentId, order: d.vehicleDayOrder }] : [])]);
     }
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
   }, "Đã hủy nhận xe. Chuyến về Chờ tài xế nhận trên xe mới.");
 }
@@ -1375,6 +1392,7 @@ export async function correctShipmentCrew(input: z.input<typeof crewSchema>): Pr
     });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
   }, "Đã sửa xe, tài xế của chuyến.");
 }
@@ -1398,6 +1416,7 @@ export async function saveShipmentDriverPays(input: z.input<typeof tripPaysSchem
     const { data, error } = await supabase.rpc("save_shipment_driver_pays", { p_rows: p.data.rows });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
     revalidatePath("/luong-tai-xe");
     return data as number;
@@ -1420,6 +1439,7 @@ export async function setShipmentDriverPay(input: z.input<typeof driverPaySchema
     const { error } = await supabase.rpc("set_shipment_driver_pay", { p_shipment_id: p.data.shipmentId, p_amount: p.data.amount, p_note: p.data.note?.trim() || null });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
     revalidatePath("/luong-tai-xe");
   }, input.amount === null ? "Đã xóa lương chuyến đã nhập" : "Đã lưu lương chuyến");
@@ -1437,6 +1457,7 @@ export async function setDeliveryDays(input: z.input<typeof deliveryDaysSchema>)
     const { error } = await supabase.rpc("set_shipment_delivery_days", { p_shipment_id: p.data.shipmentId, p_days: p.data.days });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
     revalidatePath("/cham-cong");
   }, "Đã lưu số ngày giao.");
@@ -1451,6 +1472,7 @@ export async function setVehicleOrder(input: z.input<typeof orderOnlySchema>): P
     const supabase = await createClient();
     await setDayOrders(supabase, [{ shipmentId: p.data.shipmentId, order: p.data.order }]);
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
   }, "Đã lưu thứ tự xe.");
 }
@@ -1475,6 +1497,7 @@ export async function markFailedDelivery(input: z.input<typeof failedDeliverySch
     });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
     const d = data as { id: string; shipment_code: string };
     return { id: d.id, shipment_code: d.shipment_code };
@@ -1491,6 +1514,7 @@ export async function undoFailedDelivery(input: { shipmentId: string }): Promise
     const { error } = await supabase.rpc("undo_failed_delivery", { p_shipment_id: p.data.shipmentId });
     if (error) throw error;
     revalidatePath("/dieu-phoi", "layout");
+    refresh();
     revalidatePath("/chuyen-xe", "layout");
   }, "Đã hoàn tác. Chuyến lấy lại cước, chuyến giao lại chuyển sang Chuyến hủy.");
 }

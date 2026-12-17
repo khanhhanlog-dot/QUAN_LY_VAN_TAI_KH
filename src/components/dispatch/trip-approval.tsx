@@ -1,6 +1,5 @@
 "use client";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, CheckCheck, Loader2, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +24,6 @@ export function TripApprovalButtons({
   const [mode, setMode] = useState<"approve" | "reject" | null>(null);
   const [comment, setComment] = useState("");
   const [pending, start] = useTransition();
-  const router = useRouter();
   if (!requestIds.length) return null;
   const size = compact ? "h-7 px-2" : "";
   return (
@@ -77,7 +75,6 @@ export function TripApprovalButtons({
                   else toast.success(bulk ? `Đã duyệt ${r.data?.done ?? 0} chuyến.` : r.message);
                   setMode(null);
                   setComment("");
-                  router.refresh();
                 })
               }
             >
@@ -96,7 +93,6 @@ export function ResubmitTripButton({ shipmentId, shipmentCode, reason, compact }
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [pending, start] = useTransition();
-  const router = useRouter();
   return (
     <>
       <Button size="sm" variant="outline" className={compact ? "h-7 px-2" : ""} onClick={() => setOpen(true)} aria-label={`Gửi duyệt lại chuyến ${shipmentCode}`} title="Gửi Giám đốc duyệt lại">
@@ -133,7 +129,6 @@ export function ResubmitTripButton({ shipmentId, shipmentCode, reason, compact }
                   toast.success(r.message);
                   setOpen(false);
                   setNote("");
-                  router.refresh();
                 })
               }
             >

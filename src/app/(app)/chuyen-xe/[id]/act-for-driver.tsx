@@ -28,7 +28,6 @@ export function ActForDriver({ shipmentId, code, status, driverName, outsourced,
       const r = await actForDriver({ shipmentId, step });
       if (!r.ok) return void toast.error(r.error);
       toast.success(r.message);
-      router.refresh();
     });
 
   return (

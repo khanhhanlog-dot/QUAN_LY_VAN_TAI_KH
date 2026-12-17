@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Truck, UserPlus, UserRoundPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -63,7 +62,6 @@ export function AssignDialog({
   const [f3, setF3] = useState<Form3pl>(EMPTY_3PL);
   const vehicleChanged = vehicle.id !== (vehicleId ?? "");
   const [pending, start] = useTransition();
-  const router = useRouter();
 
   useEffect(() => {
     if (!open) return;
@@ -107,7 +105,6 @@ export function AssignDialog({
       if (!r.ok) return void toast.error(r.error);
       toast.success(r.message);
       setOpen(false);
-      router.refresh();
     });
   }
 

@@ -80,7 +80,6 @@ export function TripPayTable({ rows, from, to, onlyMissing, canFill }: { rows: T
       if (!res.ok) return void toast.error(res.error);
       toast.success(`${res.message} (${formatNumber(res.data ?? 0)} chuyến)`);
       setVals({});
-      router.refresh();
     });
 
   const exportCsv = () => {

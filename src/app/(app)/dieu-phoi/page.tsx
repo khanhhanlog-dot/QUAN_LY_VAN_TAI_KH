@@ -102,13 +102,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const delegation = (delegationRes.data ?? null) as DelegationInfo | null;
   if (listRes.error) throw listRes.error;
   if (upcomingRes.error) throw upcomingRes.error;
-  const all = await attachDriverPay(supabase, (listRes.data ?? []) as ShipmentListRow[]);
+  const listRows = (listRes.data ?? []) as ShipmentListRow[];
   const term = f.q.toLowerCase();
   const upcoming = ((upcomingRes.data ?? []) as ShipmentListRow[]).filter(
     (r) =>
       (!f.kh || r.customer_id === f.kh) &&
       (!term || [r.shipment_code, r.order_code, r.customer_name, r.pickup_name, r.delivery_name, r.notes].some((v) => v?.toLowerCase().includes(term))),
   );
+  // Lương chuyến và cột trường bổ sung / phí chỉ cần danh sách chuyến: đọc cùng lúc
+  const [all, extras] = await Promise.all([
+    attachDriverPay(supabase, listRows),
+    xem ? Promise.resolve({ columns: [], values: {} }) : dispatchExtraColumns(supabase, me.permissions, [...listRows, ...upcoming]),
+  ]);
   // Chuyến đã giao (chờ quyết toán, đã đóng) không còn việc điều phối: ẩn khỏi danh sách mặc định, xem ở tab trạng thái
   const DONE = ["driver_completed", "closed"];
   const active = all.filter((r) => !DONE.includes(r.status));
@@ -127,7 +132,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const approvalCount = all.filter((r) => r.dispatch_approval === "pending" || r.dispatch_approval === "rejected").length;
   const pendingAll = (approvalRes.data ?? []) as { id: string; dispatch_approval_request_id: string | null; can_approve_dispatch: boolean }[];
   const myApprovals = pendingAll.filter((r) => r.can_approve_dispatch && r.dispatch_approval_request_id).map((r) => r.dispatch_approval_request_id!);
-  const extras = xem ? { columns: [], values: {} } : await dispatchExtraColumns(supabase, me.permissions, [...all, ...upcoming]);
   const tableProps = { view, extraColumns: extras.columns, extraValues: extras.values, canAddField: me.permissions.has("fields.configure") };
   const counts = Object.fromEntries(SHIPMENT_STATUS.filter((s) => s.value !== "cancelled").map((s) => [s.value, all.filter((r) => r.status === s.value).length]));
   const freeCount = free.filter((v) => v.free_days > 0).length;

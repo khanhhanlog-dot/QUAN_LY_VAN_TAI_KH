@@ -1,6 +1,5 @@
 "use client";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Pencil, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,7 +39,6 @@ export function ItemsCard({
   canEdit: boolean;
   canAddField: boolean;
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState<ItemLine[] | null>(null);
   const [pending, start] = useTransition();
   const cols = applyLayout([...SYS.map((c) => ({ key: c.key as string, label: c.label, field: null as FieldDef | null })), ...fields.map((f) => ({ key: f.key, label: f.label, field: f }))], layout);
@@ -86,7 +84,6 @@ export function ItemsCard({
                     if (!r.ok) return void toast.error(r.error);
                     toast.success(r.message);
                     setEditing(null);
-                    router.refresh();
                   })
                 }
               >

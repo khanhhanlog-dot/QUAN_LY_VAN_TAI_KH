@@ -1,6 +1,5 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -50,7 +49,6 @@ export function CustomFieldCell({
   const [val, setVal] = useState("");
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [pending, start] = useTransition();
-  const router = useRouter();
   // Esc = thôi sửa: không lưu khi ô mất focus sau đó
   const skipBlur = useRef(false);
   const typed = TYPED.includes(def.type);
@@ -64,7 +62,6 @@ export function CustomFieldCell({
       if (!res.ok) return void toast.error(res.error);
       toast.success(`${label}: đã lưu ${def.label.toLowerCase()}.`);
       setEditing(false);
-      router.refresh();
     });
   }
 
