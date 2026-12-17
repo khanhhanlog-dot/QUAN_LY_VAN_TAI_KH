@@ -29,12 +29,13 @@ import type { FieldDef, TableViewConfig } from "@/lib/entities/types";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { formatDate, formatNumber, formatVND } from "@/lib/format";
-import { FAILED_DELIVERY_STATUSES, LOCKED_STATUSES, PRICING_UNITS } from "@/lib/status";
+import { COMPLETED_CANCELLABLE_STATUSES, FAILED_DELIVERY_STATUSES, LOCKED_STATUSES, PRICING_UNITS } from "@/lib/status";
 import { SortButton, SortStatus } from "@/components/grid/sort-header";
 import { encodeSortParam, nextSortRules, type SortRule } from "@/lib/table-sort";
 import { ASSIGNED_ROW_CELL, DROP_OFF_RE, SHIPMENT_ADV_FIELDS, isContainerLabel, SHIPMENT_GRID_SORT_KEYS, isAssignedRow, isLate, type ShipmentListRow } from "@/lib/shipments";
 import { StatusBadge } from "@/components/dispatch/status-badge";
 import { FailedDeliveryDialog, FailedDeliveryNote } from "@/components/dispatch/failed-delivery-dialog";
+import { CancelDialog } from "@/components/dispatch/cancel-dialog";
 import { updateShipmentField, type EditableField } from "./actions";
 import { DriverInfoButton } from "@/components/dispatch/driver-info-button";
 import { QuickFreightButton } from "@/components/dispatch/quick-freight-dialog";
@@ -224,6 +225,7 @@ export function ShipmentGrid({
   canSeeProfit = false,
   canFillDriver = false,
   canAssign = false,
+  canCancel = false,
   feeColumns = [],
   feeValues = {},
 }: {
@@ -243,6 +245,8 @@ export function ShipmentGrid({
   canFillDriver?: boolean;
   /** Quyền điều phối: nhập số xe, tài xế ngay trên bảng (theo quy tắc phân công, duyệt GĐ) */
   canAssign?: boolean;
+  /** Quyền hủy chuyến: nút Hủy chuyến đã hoàn thành cạnh mã chuyến */
+  canCancel?: boolean;
   /** Cột phí thu khách theo loại: số tiền và số hóa đơn */
   feeColumns?: DispatchExtraColumn[];
   feeValues?: DispatchExtraValues;
@@ -346,6 +350,9 @@ export function ShipmentGrid({
                 {canAssign && FAILED_DELIVERY_STATUSES.includes(r.status) && !r.failed_delivery_at ? (
                   <FailedDeliveryDialog compact shipmentId={r.id} shipmentCode={r.shipment_code} />
                 ) : null}
+                {canCancel && COMPLETED_CANCELLABLE_STATUSES.includes(r.status) ? (
+                  <CancelDialog compact completed shipmentId={r.id} shipmentCode={r.shipment_code} />
+                ) : null}
               </div>
             );
           if (c.key === "driver_name")
@@ -388,7 +395,7 @@ export function ShipmentGrid({
           return editable ? <EditCell row={r} col={c} onSaved={(nr) => setRows((rs) => rs.map((x) => (x.id === nr.id ? nr : x)))} /> : c.render(r);
         },
       })),
-    [canEdit, allCols, canFillDriver, canAssign, contOf],
+    [canEdit, allCols, canFillDriver, canAssign, canCancel, contOf],
   );
 
   // eslint-disable-next-line react-hooks/incompatible-library

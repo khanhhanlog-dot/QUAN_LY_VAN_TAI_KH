@@ -41,6 +41,8 @@ export const tripApprovalBlocked = (v: string | null | undefined) => v === "pend
 export const ASSIGNABLE_STATUSES = ["draft", "assigned", "accepted"];
 /** Trạng thái cho phép hủy chuyến */
 export const CANCELLABLE_STATUSES = ["draft", "assigned", "accepted", "in_transit"];
+/** Chuyến đã giao / đã đóng: hủy được khi chạy trùng (chưa lập công nợ, chưa lập bảng lương tháng đó; CSDL kiểm tra) */
+export const COMPLETED_CANCELLABLE_STATUSES = ["driver_completed", "closed"];
 /** Chuyến tài xế đã bấm hoàn thành: ghi được "Khách không nhận – giao lại" */
 export const FAILED_DELIVERY_STATUSES = ["driver_completed", "closed"];
 /** Trạng thái đã khóa giá */
