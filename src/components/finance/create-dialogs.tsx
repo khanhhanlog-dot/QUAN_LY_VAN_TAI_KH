@@ -74,7 +74,7 @@ export function CreateAdvanceDialog({ open, onOpenChange, customRows, canAddFiel
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Tài xế *" htmlFor="adv-driver">
-            <ReferenceSelect id="adv-driver" refKey="drivers" value={driver} onChange={(v) => setDriver(v)} />
+            <ReferenceSelect id="adv-driver" refKey="drivers_internal" value={driver} onChange={(v) => setDriver(v)} />
           </Field>
           <Field label="Số tiền *" htmlFor="adv-amount">
             <MoneyField id="adv-amount" value={amount} onChange={setAmount} />
@@ -164,7 +164,7 @@ export function CreateExpenseDialog({ open, onOpenChange, customRows, canAddFiel
             </Field>
           ) : null}
           <Field label="Tài xế" htmlFor="exp-driver" help="Để trống là tài xế của chuyến">
-            <ReferenceSelect id="exp-driver" refKey="drivers" value={driver} initialLabel={shipment?.driverLabel ?? undefined} onChange={(v) => setDriver(v)} />
+            <ReferenceSelect id="exp-driver" refKey="drivers_internal" value={driver} initialLabel={shipment?.driverLabel ?? undefined} onChange={(v) => setDriver(v)} />
           </Field>
         </div>
         <div className="space-y-2 rounded-lg border p-2.5">

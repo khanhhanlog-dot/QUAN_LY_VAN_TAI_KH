@@ -2422,11 +2422,23 @@ ENTITIES.vehicles_internal = {
   // Xe 3PL = Thuê ngoài 3PL hoặc đã gắn Nhà xe 3PL
   refExclude: { ownership_type: "outsourced" },
   refNull: ["supplier_id"],
+  // Tài xế phụ trách xe nội bộ: chỉ chọn tài xế nội bộ
+  fields: ENTITIES.vehicles.fields.map((f) => (f.key === "assigned_driver_id" ? { ...f, ref: "drivers_internal" } : f)),
 };
+// Ô chọn tài xế khi xe là xe nội bộ: không hiện tài xế 3PL (tài xế của nhà xe thuê ngoài)
 ENTITIES.drivers_internal = {
   ...ENTITIES.drivers,
   key: "drivers_internal",
+  singular: "tài xế nội bộ",
   refExclude: { is_outsourced: "true" },
+  createFixed: { is_outsourced: false },
+};
+// Ô chọn tài xế khi xe là xe 3-PL: hiện mọi tài xế như trước, nhưng tài xế thêm nhanh từ đây tự là tài xế 3PL,
+// để lần sau không lọt vào danh sách tài xế nội bộ
+ENTITIES.drivers_3pl = {
+  ...ENTITIES.drivers,
+  key: "drivers_3pl",
+  createFixed: { is_outsourced: true },
 };
 ENTITIES.vehicles_3pl = {
   ...ENTITIES.vehicles,
@@ -2439,7 +2451,7 @@ ENTITIES.vehicles_3pl = {
   quickFields: ["plate_number", "supplier_id", "vehicle_type_id", "assigned_driver_id"],
   fields: ENTITIES.vehicles.fields.map((f) =>
     f.key === "assigned_driver_id"
-      ? { ...f, label: "Tài xế của nhà xe", help: "Tài xế 3PL hay chạy xe này, tự điền khi phân công. Chưa có thì gõ tên để thêm mới (tên + SĐT)." }
+      ? { ...f, ref: "drivers_3pl", label: "Tài xế của nhà xe", help: "Tài xế 3PL hay chạy xe này, tự điền khi phân công. Chưa có thì gõ tên để thêm mới (tên + SĐT)." }
       : f.key === "supplier_id"
         ? { ...f, help: "Đơn vị chủ xe nhận tiền cước, chi hộ. Chưa có thì gõ tên để thêm mới." }
         : f,

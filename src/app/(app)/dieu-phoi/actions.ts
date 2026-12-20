@@ -205,6 +205,35 @@ const checkShipment = <T extends z.ZodType<Pick<ShipmentInput, "pickupAt" | "exp
 const shipmentSchema = checkShipment(shipmentBase);
 
 type Sb = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Xe nội bộ chỉ được giao cho tài xế nội bộ: chặn khi chọn tài xế 3PL (drivers.is_outsourced) cho xe công ty
+ * (xe không phải Thuê ngoài 3PL và chưa gắn Nhà xe 3PL). Ô chọn đã lọc sẵn, đây là chốt chặn cuối ở máy chủ.
+ */
+async function assertInternalCrew(supabase: Sb, rows: { vehicleId?: string | null; driverId?: string | null; label?: string }[]) {
+  const pairs = rows.filter((r) => r.vehicleId && r.driverId);
+  if (!pairs.length) return;
+  const vIds = [...new Set(pairs.map((r) => r.vehicleId!))];
+  const dIds = [...new Set(pairs.map((r) => r.driverId!))];
+  const [vr, dr] = await Promise.all([
+    supabase.from("vehicles").select("id, plate_number, ownership_type, supplier_id").in("id", vIds),
+    supabase.from("drivers").select("id, full_name, is_outsourced").in("id", dIds).eq("is_outsourced", true),
+  ]);
+  if (vr.error) throw vr.error;
+  if (dr.error) throw dr.error;
+  const outsourced = new Map((dr.data ?? []).map((d) => [d.id as string, d.full_name as string]));
+  if (!outsourced.size) return;
+  const vehicles = new Map((vr.data ?? []).map((v) => [v.id as string, v]));
+  for (const r of pairs) {
+    const v = vehicles.get(r.vehicleId!);
+    const name = outsourced.get(r.driverId!);
+    if (!v || name === undefined) continue;
+    if (v.ownership_type === "outsourced" || v.supplier_id) continue;
+    throw new ActionError(
+      `${r.label ? `${r.label}: ` : ""}Xe ${v.plate_number} là xe nội bộ, không giao cho tài xế 3PL ${name}. Chọn tài xế nội bộ, hoặc chuyển sang "Xe 3-PL" nếu chuyến chạy xe thuê ngoài.`,
+    );
+  }
+}
 type Created = {
   order_id: string;
   order_code: string;
@@ -221,6 +250,10 @@ async function insertShipments(
   itemFields: FieldDef[],
   label: (i: number) => string,
 ): Promise<Created> {
+  await assertInternalCrew(
+    supabase,
+    list.map((s, i) => ({ vehicleId: s.vehicleId, driverId: s.driverId, label: label(i) })),
+  );
   const items = list.map((s, i) => itemRows(s.items ?? [], itemFields, `${label(i)}, `));
   const fees = list.map((s, i) => feeRows(s.fees ?? [], `${label(i)}, `));
   const shipments = list.map((s, i) => ({
@@ -366,6 +399,14 @@ export async function assignShipment(input: z.input<typeof assignSchema>): Promi
       const p = assignSchema.safeParse(input);
       if (!p.success) throw new ActionError(p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
       const supabase = await createClient();
+      if (p.data.driverId) {
+        let vehicleId = p.data.vehicleId ?? null;
+        if (!vehicleId) {
+          const { data: cur } = await supabase.from("shipments").select("vehicle_id").eq("id", p.data.shipmentId).maybeSingle();
+          vehicleId = (cur?.vehicle_id as string | null) ?? null;
+        }
+        await assertInternalCrew(supabase, [{ vehicleId, driverId: p.data.driverId }]);
+      }
       const { error } = await supabase.rpc("assign_shipment", {
         p_shipment_id: p.data.shipmentId,
         p_driver_id: p.data.driverId ?? null,
@@ -455,11 +496,14 @@ export async function vehicleDefaultDriver(vehicleId: string): Promise<ActionRes
     const supabase = await createClient();
     const { data, error } = await supabase.from("vehicles").select("assigned_driver_id, vehicle_type_id, ownership_type, supplier_id").eq("id", vehicleId).maybeSingle();
     if (error) throw error;
-    return {
-      driverId: data?.assigned_driver_id ?? null,
-      vehicleTypeId: data?.vehicle_type_id ?? null,
-      outsourced: data?.ownership_type === "outsourced" || Boolean(data?.supplier_id),
-    };
+    const outsourced = data?.ownership_type === "outsourced" || Boolean(data?.supplier_id);
+    let driverId = (data?.assigned_driver_id as string | null) ?? null;
+    // Xe nội bộ đang ghi tài xế phụ trách là tài xế 3PL: không tự điền (xe nội bộ chỉ giao tài xế nội bộ)
+    if (driverId && !outsourced) {
+      const { data: d } = await supabase.from("drivers").select("is_outsourced").eq("id", driverId).maybeSingle();
+      if (d?.is_outsourced) driverId = null;
+    }
+    return { driverId, vehicleTypeId: data?.vehicle_type_id ?? null, outsourced };
   });
 }
 
@@ -930,6 +974,10 @@ export async function updateOrderFull(
         },
       ];
     });
+    await assertInternalCrew(
+      supabase,
+      plans.flatMap((pl) => (pl.cancel || !pl.assignChanged ? [] : [{ vehicleId: pl.s.vehicleId, driverId: pl.s.driverId, label: pl.c.shipment_code }])),
+    );
     const orderCustom = {
       ...((cur.custom_fields as Record<string, unknown>) ?? {}),
       ...customValues(orderFields, d.custom, "Đơn hàng: "),
@@ -1361,6 +1409,7 @@ export async function unacceptShipment(input: z.input<typeof crewSchema>): Promi
     if (!p.success) throw new ActionError(p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
     const d = p.data;
     const supabase = await createClient();
+    await assertInternalCrew(supabase, [{ vehicleId: d.vehicleId, driverId: d.driverId }]);
     const { data, error } = await supabase.rpc("unaccept_shipment", {
       p_shipment_id: d.shipmentId,
       p_vehicle_id: d.vehicleId,
@@ -1384,6 +1433,7 @@ export async function correctShipmentCrew(input: z.input<typeof crewSchema>): Pr
     const p = crewSchema.safeParse(input);
     if (!p.success) throw new ActionError(p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ");
     const supabase = await createClient();
+    await assertInternalCrew(supabase, [{ vehicleId: p.data.vehicleId, driverId: p.data.driverId }]);
     const { error } = await supabase.rpc("correct_shipment_crew", {
       p_shipment_id: p.data.shipmentId,
       p_vehicle_id: p.data.vehicleId,

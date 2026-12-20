@@ -76,7 +76,7 @@ export async function saveRecord(entityKey: string, input: SaveInput): Promise<A
     }
     if (entity.autoCode && "code" in columns && !columns.code) columns.code = "";
 
-    const payload: Record<string, unknown> = { ...columns, ...(entity.writeFixed ?? {}), ...(entity.fixed ?? {}) };
+    const payload: Record<string, unknown> = { ...columns, ...(input.id ? {} : (entity.createFixed ?? {})), ...(entity.writeFixed ?? {}), ...(entity.fixed ?? {}) };
     if (entity.parentKey) payload[entity.parentKey] = input.parentId;
 
     if (entity.customModule) {

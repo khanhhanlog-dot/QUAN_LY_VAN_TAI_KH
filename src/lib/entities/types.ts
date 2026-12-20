@@ -111,6 +111,8 @@ export type EntityDef = {
   refOr?: string;
   /** Giá trị ghi thêm khi tạo/sửa (không dùng để lọc khi đọc) */
   writeFixed?: Record<string, string>;
+  /** Giá trị ghi thêm chỉ khi TẠO MỚI (ví dụ tài xế thêm nhanh từ ô chọn tài xế 3PL tự là tài xế 3PL) */
+  createFixed?: Record<string, string | boolean>;
   /** Điều kiện chỉ được chọn khi tham chiếu (ví dụ chỉ bản ghi đang hoạt động) */
   activeFilter?: { col: string; value: string | boolean };
   /** Trường select hiển thị thành dãy tab lọc (kèm số lượng) phía trên bảng */

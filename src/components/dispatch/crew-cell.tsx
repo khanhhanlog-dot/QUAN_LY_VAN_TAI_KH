@@ -260,7 +260,7 @@ function CrewEditor({ r, mode, focus, onDone }: { r: ShipmentListRow; mode: Mode
             <ReferenceSelect
               key={`${driverKey}-${source}`}
               id={id("d")}
-              refKey={source === "3pl" ? "drivers" : "drivers_internal"}
+              refKey={source === "3pl" ? "drivers_3pl" : "drivers_internal"}
               value={driver.id}
               initialLabel={driver.label}
               onChange={(did, label) => setDriver({ id: did, label })}
