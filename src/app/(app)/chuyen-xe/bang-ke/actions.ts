@@ -16,6 +16,10 @@ const exportSchema = z.object({
   tu: z.string().regex(YMD),
   den: z.string().regex(YMD),
   tt: z.enum(STATEMENT_STATUS_OPTIONS.map((o) => o.value) as [string, ...string[]]),
+  /** Khách là công ty mẹ: true = in riêng công ty này, false = in gộp cả nhóm */
+  rieng: z.boolean().default(false),
+  /** Công ty trong nhóm bị bỏ ra khi in gộp */
+  bo: z.array(z.string().uuid()).max(200).default([]),
   config: statementConfigSchema,
   /** Chuyến người dùng bỏ ra khỏi bảng kê (bỏ tích hoặc lọc bằng ô tìm kiếm) */
   excludeIds: z.array(z.string().uuid()).max(2000).default([]),
@@ -29,14 +33,14 @@ export async function exportStatementExcel(input: z.input<typeof exportSchema>):
     const me = await requirePermission("shipments.export");
     const d = exportSchema.parse(input);
     const supabase = await createClient();
-    const data = await loadStatement(supabase, me.permissions, { kh: d.kh, tu: d.tu, den: d.den, tt: d.tt as "giao" });
+    const data = await loadStatement(supabase, me.permissions, { kh: d.kh, tu: d.tu, den: d.den, tt: d.tt as "giao", rieng: d.rieng, bo: d.bo });
     if (!data.customer) throw new ActionError("Không tìm thấy khách hàng.");
     const skip = new Set(d.excludeIds);
     const rows = sortRows(data.rows.filter((r) => !skip.has(r.id)), d.sort, (r, id) => r.cells[id]).map((r, i) => ({ ...r, cells: { ...r.cells, stt: i + 1 } }));
     const cols = resolveColumns(data.catalog, d.config);
     if (!cols.length) throw new ActionError("Chọn ít nhất một cột cho bảng kê.");
     const buf = await buildStatementWorkbook(d.config, data.customer, d.tu, d.den, cols, rows, data.catalog);
-    return { base64: Buffer.from(buf).toString("base64"), filename: `${statementFileName(data.customer.code, d.tu, d.den)}.xlsx`, count: rows.length };
+    return { base64: Buffer.from(buf).toString("base64"), filename: `${statementFileName(data.merged ? `${data.customer.code}-gop` : data.customer.code, d.tu, d.den)}.xlsx`, count: rows.length };
   });
 }
 

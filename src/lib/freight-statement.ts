@@ -20,6 +20,12 @@ export type StatementRow = { id: string; cells: Record<string, string | number |
 
 export type StatementCustomer = { id: string; code: string; name: string; tax_code: string | null; billing_address: string | null };
 
+/** Khách hàng trong ô chọn của bảng kê (có công ty mẹ để gộp) */
+export type StatementCustomerOption = { id: string; code: string; name: string; parent_customer_id: string | null };
+
+/** Một công ty trong nhóm khi in gộp theo công ty mẹ */
+export type StatementGroupMember = { id: string; code: string; name: string; isParent: boolean };
+
 /** Công ty phát hành bảng kê (góc phải); người dùng sửa được trong mẫu */
 export const COMPANY_DEFAULT = {
   name: "CÔNG TY TNHH THƯƠNG MẠI DỊCH VỤ VẬN TẢI KHÁNH HÀ",
@@ -42,6 +48,8 @@ export const BASE_STATEMENT_COLUMNS: StatementColumn[] = [
   { key: "stt", label: "STT", kind: "index", group: "Chung", width: 6 },
   { key: "pickup_at", label: "Ngày", kind: "text", group: "Chung", width: 12 },
   { key: "expected_delivery_at", label: "Ngày giao", kind: "text", group: "Chung", width: 12 },
+  { key: "customer_code", label: "Mã khách hàng", kind: "text", group: "Chung", width: 12 },
+  { key: "customer_name", label: "Công ty (khách hàng)", kind: "text", group: "Chung", width: 26 },
   { key: "shipment_code", label: "Mã chuyến", kind: "text", group: "Chung", width: 14 },
   { key: "order_code", label: "Mã đơn hàng", kind: "text", group: "Chung", width: 14 },
   { key: "route_label", label: "Tuyến đường", kind: "text", group: "Tuyến", width: 32 },

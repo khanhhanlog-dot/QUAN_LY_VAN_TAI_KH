@@ -459,6 +459,15 @@ export const ENTITIES: Record<string, EntityDef> = {
     fields: [
       code(true),
       { key: "name", label: "Tên khách hàng", type: "text", required: true, list: true, maxLength: 250, wide: true },
+      {
+        key: "parent_customer_id",
+        label: "Công ty mẹ",
+        type: "reference",
+        ref: "customers",
+        list: true,
+        filter: true,
+        help: "Chọn nếu khách này là công ty con (ví dụ chi nhánh, công ty thành viên). Bảng kê cước sẽ cho chọn in gộp cả nhóm theo công ty mẹ hoặc in riêng từng công ty con. Để trống nếu là khách độc lập hoặc chính là công ty mẹ. Chỉ 2 cấp: công ty mẹ không có công ty mẹ.",
+      },
       { key: "tax_code", label: "Mã số thuế", type: "text", list: true, maxLength: 20 },
       { key: "phone", label: "Số điện thoại", type: "phone", list: true },
       { key: "contact_name", label: "Người liên hệ", type: "text", list: true, maxLength: 150 },

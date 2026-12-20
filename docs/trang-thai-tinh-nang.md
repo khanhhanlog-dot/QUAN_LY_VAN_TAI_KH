@@ -367,3 +367,8 @@ Cần chạy `supabase/deploy/nang-cap-bao-cao-boc-xep.sql` (migration 0030) tr�
 - Giữ backup.keep_days ngày (mặc định 30), luôn chừa 3 bản thành công gần nhất. Tải về: trình duyệt đọc data rồi tạo Excel (mỗi bảng một trang tính + Mục lục), src/lib/backup-excel.ts.
 - Email: backup.emails; sau bản tự động, CSDL gọi (pg_net) POST {backup.app_url}/api/sao-luu/gui-email với mã dùng một lần (hết hạn 30 phút); ứng dụng đổi mã lấy dữ liệu kỳ (public.backup_email_payload: tháng này, ngày 1–15 kèm tháng trước), tạo Excel, gửi Gmail (biến GMAIL_USER, GMAIL_APP_PASSWORD trên Vercel), báo kết quả (backup_email_report). Nút "Sao lưu và gửi email ngay" gửi trực tiếp từ ứng dụng.
 - Không sao lưu ảnh/tệp ở Storage. Kiểm thử: supabase/tests/57_scheduled_backups_tests.sql, tests/backup-excel.test.ts. Tệp nâng cấp: supabase/deploy/nang-cap-sao-luu-theo-gio.sql (dòng kiểm tra 55).
+
+## Khách hàng công ty mẹ / công ty con (0080, 20/12/2026)
+- Danh mục khách hàng có ô "Công ty mẹ" (customers.parent_customer_id). Chỉ 2 cấp; không chọn chính mình; không xóa công ty mẹ khi còn công ty con (trigger private.customers_check_parent).
+- Bảng kê cước (/chuyen-xe/bang-ke): ô Khách hàng có tìm kiếm, công ty con thụt dưới công ty mẹ. Chọn công ty mẹ có con: mặc định "In gộp cả nhóm" (đầu trang là công ty mẹ, chuyến của mẹ + các con, bỏ tích từng công ty được), hoặc "Chỉ riêng" công ty mẹ. Chọn công ty con: in riêng, có nút "In gộp theo công ty mẹ". Cột mới "Mã khách hàng", "Công ty (khách hàng)". URL: rieng=1, bo=id,id.
+- Kiểm thử: supabase/tests/61_customer_parent_tests.sql. Tệp nâng cấp: supabase/deploy/nang-cap-cong-ty-me-con.sql (dòng kiểm tra 59).
