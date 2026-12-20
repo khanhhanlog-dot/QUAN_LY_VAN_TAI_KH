@@ -9,6 +9,7 @@ import {
   STATEMENT_STATUS_OPTIONS,
   type StatementColumn,
   type StatementCustomer,
+  type StatementGroupMember,
   type StatementRow,
   type StatementStatusFilter,
 } from "@/lib/freight-statement";
@@ -16,7 +17,16 @@ import {
 /** Số chuyến tối đa của một bảng kê */
 export const STATEMENT_MAX_ROWS = 2000;
 
-export type StatementParams = { kh: string; tu: string; den: string; tt: StatementStatusFilter };
+export type StatementParams = {
+  kh: string;
+  tu: string;
+  den: string;
+  tt: StatementStatusFilter;
+  /** Khách là công ty mẹ có công ty con: true = chỉ in riêng công ty này, không gộp cả nhóm */
+  rieng?: boolean;
+  /** Khi in gộp: các công ty trong nhóm người dùng bỏ ra */
+  bo?: string[];
+};
 
 export type StatementData = {
   customer: StatementCustomer | null;
@@ -25,6 +35,14 @@ export type StatementData = {
   truncated: boolean;
   /** Số chuyến trong kỳ không có trong bảng kê vì chưa giao (khi lọc "đã giao") */
   notDelivered: number;
+  /** Công ty mẹ + các công ty con (rỗng nếu khách không thuộc nhóm nào) */
+  group: StatementGroupMember[];
+  /** Khách đang chọn là công ty con: công ty mẹ của nó (để gợi ý in gộp) */
+  parent: { id: string; code: string; name: string } | null;
+  /** Đang in gộp cả nhóm theo công ty mẹ */
+  merged: boolean;
+  /** Mã các công ty có chuyến trong bảng kê (khi in gộp) */
+  customerIds: string[];
 };
 
 type FeeTypeRow = { id: string; name: string; sort_order: number; fee_group: { name: string; sort_order: number } | null };
@@ -47,32 +65,48 @@ export async function loadStatement(supabase: SupabaseClient, perms: Set<string>
 
   if (!p.kh) {
     const { columns } = await dispatchExtraColumns(supabase, perms, []);
-    return { customer: null, catalog: buildCatalog(columns, feeTypes), rows: [], truncated: false, notDelivered: 0 };
+    return { customer: null, catalog: buildCatalog(columns, feeTypes), rows: [], truncated: false, notDelivered: 0, group: [], parent: null, merged: false, customerIds: [] };
   }
+
+  // Nhóm công ty mẹ / con: khách đang chọn có công ty con thì mặc định in gộp cả nhóm
+  const [selfRes, childRes] = await Promise.all([
+    supabase.from("customers").select("id, code, name, tax_code, billing_address, parent:parent_customer_id(id, code, name)").eq("id", p.kh).maybeSingle(),
+    supabase.from("customers").select("id, code, name").eq("parent_customer_id", p.kh).order("code").limit(500),
+  ]);
+  if (selfRes.error) throw selfRes.error;
+  if (childRes.error) throw childRes.error;
+  const self = selfRes.data as (StatementCustomer & { parent: { id: string; code: string; name: string } | null }) | null;
+  const children = (childRes.data ?? []) as { id: string; code: string; name: string }[];
+  const group: StatementGroupMember[] =
+    self && children.length ? [{ id: self.id, code: self.code, name: self.name, isParent: true }, ...children.map((c) => ({ ...c, isParent: false }))] : [];
+  const merged = group.length > 0 && !p.rieng;
+  const skip = new Set(merged ? (p.bo ?? []) : []);
+  const customerIds = merged ? group.map((g) => g.id).filter((id) => !skip.has(id)) : [p.kh];
+  const customer: StatementCustomer | null = self
+    ? { id: self.id, code: self.code, name: self.name, tax_code: self.tax_code, billing_address: self.billing_address }
+    : null;
 
   const statuses = STATEMENT_STATUS_OPTIONS.find((o) => o.value === p.tt)?.statuses ?? STATEMENT_STATUS_OPTIONS[0].statuses;
   const from = startOfDayVN(p.tu);
   const to = startOfDayVN(addDaysYMD(p.den, 1));
-  const [custRes, notDeliveredRes] = await Promise.all([
-    supabase.from("customers").select("id, code, name, tax_code, billing_address").eq("id", p.kh).maybeSingle(),
-    p.tt === "giao"
+  const [notDeliveredRes] = await Promise.all([
+    p.tt === "giao" && customerIds.length
       ? supabase
           .from("shipment_list")
           .select("id", { count: "exact", head: true })
-          .eq("customer_id", p.kh)
+          .in("customer_id", customerIds)
           .gte("pickup_at", from)
           .lt("pickup_at", to)
           .in("status", ["draft", "assigned", "accepted", "in_transit"])
       : Promise.resolve({ count: 0, error: null }),
   ]);
-  if (custRes.error) throw custRes.error;
 
   const list: ShipmentListRow[] = [];
-  for (let page = 0; page < 3; page++) {
+  for (let page = 0; page < 3 && customerIds.length; page++) {
     const { data, error } = await supabase
       .from("shipment_list")
       .select("*")
-      .eq("customer_id", p.kh)
+      .in("customer_id", customerIds)
       .gte("pickup_at", from)
       .lt("pickup_at", to)
       .in("status", [...statuses])
@@ -110,6 +144,8 @@ export async function loadStatement(supabase: SupabaseClient, perms: Set<string>
       stt: i + 1,
       pickup_at: formatDate(r.pickup_at),
       expected_delivery_at: formatDate(r.expected_delivery_at),
+      customer_code: r.customer_code,
+      customer_name: r.customer_name,
       shipment_code: r.shipment_code,
       order_code: r.order_code,
       route_label: r.route_label ?? [r.pickup_name, r.delivery_name].filter(Boolean).join(" → "),
@@ -145,11 +181,15 @@ export async function loadStatement(supabase: SupabaseClient, perms: Set<string>
   });
 
   return {
-    customer: (custRes.data as StatementCustomer | null) ?? null,
+    customer,
     catalog,
     rows,
     truncated,
     notDelivered: notDeliveredRes.count ?? 0,
+    group,
+    parent: self?.parent ?? null,
+    merged,
+    customerIds,
   };
 }
 

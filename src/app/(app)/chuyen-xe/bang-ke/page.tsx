@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/entities/record";
 import { todayVN } from "@/lib/format";
 import { loadStatement, STATEMENT_MAX_ROWS } from "@/lib/freight-statement-data";
-import { STATEMENT_STATUS_OPTIONS, STATEMENT_TABLE_KEY, monthRange, parseStatementConfig, type StatementStatusFilter } from "@/lib/freight-statement";
+import { STATEMENT_STATUS_OPTIONS, STATEMENT_TABLE_KEY, monthRange, parseStatementConfig, type StatementCustomerOption, type StatementStatusFilter } from "@/lib/freight-statement";
 import { CompactDensity } from "@/components/layout/compact-density";
 import { StatementBuilder, type StatementTemplate } from "./statement-builder";
 
@@ -21,12 +21,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   let den = YMD.test(one(sp.den)) ? one(sp.den) : month.den;
   if (den < tu) [tu, den] = [den, tu];
   const kh = isUuid(one(sp.kh)) ? one(sp.kh) : "";
+  const rieng = one(sp.rieng) === "1";
+  const bo = one(sp.bo).split(",").filter(isUuid).slice(0, 200);
   const tt = (STATEMENT_STATUS_OPTIONS.some((o) => o.value === one(sp.tt)) ? one(sp.tt) : "giao") as StatementStatusFilter;
 
   const supabase = await createClient();
   const [data, custRes, tplRes] = await Promise.all([
-    loadStatement(supabase, me.permissions, { kh, tu, den, tt }),
-    supabase.from("customers").select("id, code, name").eq("status", "active").order("name").limit(3000),
+    loadStatement(supabase, me.permissions, { kh, tu, den, tt, rieng, bo }),
+    supabase.from("customers").select("id, code, name, parent_customer_id").eq("status", "active").order("name").limit(3000),
     supabase.from("table_view_preferences").select("id, name, scope, user_id, config").eq("table_key", STATEMENT_TABLE_KEY).order("name"),
   ]);
   if (custRes.error) throw custRes.error;
@@ -39,8 +41,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <>
       <CompactDensity />
       <StatementBuilder
-        filters={{ kh, tu, den, tt }}
-        customers={(custRes.data ?? []) as { id: string; code: string; name: string }[]}
+        filters={{ kh, tu, den, tt, rieng, bo }}
+        customers={(custRes.data ?? []) as StatementCustomerOption[]}
         data={data}
         templates={templates}
         initialTemplateId={one(sp.mau)}

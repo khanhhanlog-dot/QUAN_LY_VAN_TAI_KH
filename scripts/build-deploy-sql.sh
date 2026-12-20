@@ -199,3 +199,5 @@ upgrade nang-cap-khach-khong-nhan-giao-lai.sql "Khách không nhận hàng: ghi 
   supabase/migrations/20261201000078_failed_delivery_redeliver.sql
 upgrade nang-cap-huy-chuyen-da-hoan-thanh.sql "Hủy chuyến đã hoàn thành (chạy trùng), khôi phục đúng trạng thái đã giao" "exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'shipments' and column_name = 'cancelled_from_status')" \
   supabase/migrations/20261217000079_cancel_completed_trip.sql
+upgrade nang-cap-cong-ty-me-con.sql "Khách hàng công ty mẹ / công ty con, bảng kê cước in gộp theo công ty mẹ" "exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'customers' and column_name = 'parent_customer_id')" \
+  supabase/migrations/20261220000080_customer_parent.sql

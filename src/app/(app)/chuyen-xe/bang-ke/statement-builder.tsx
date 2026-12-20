@@ -7,6 +7,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Columns3, Download, GripVertical, Loader
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label, NativeSelect, Textarea } from "@/components/ui/input";
+import { SearchSelect } from "@/components/ui/search-select";
 import { cn } from "@/lib/utils";
 import {
   STATEMENT_STATUS_OPTIONS,
@@ -22,6 +23,7 @@ import {
   isPayable,
   vndInWords,
   type StatementConfig,
+  type StatementCustomerOption,
   type StatementStatusFilter,
 } from "@/lib/freight-statement";
 import type { StatementData } from "@/lib/freight-statement-data";
@@ -33,7 +35,22 @@ const cellSortValue = (r: StatementData["rows"][number], id: string): SortVal =>
 
 export type StatementTemplate = { id: string; name: string; shared: boolean; config: StatementConfig };
 
-type Filters = { kh: string; tu: string; den: string; tt: StatementStatusFilter };
+type Filters = { kh: string; tu: string; den: string; tt: StatementStatusFilter; rieng: boolean; bo: string[] };
+
+/** Ô chọn khách: công ty mẹ đứng trước, các công ty con thụt vào ngay dưới */
+function customerTree(list: StatementCustomerOption[]) {
+  const ids = new Set(list.map((c) => c.id));
+  const kids = new Map<string, StatementCustomerOption[]>();
+  for (const c of list) if (c.parent_customer_id && ids.has(c.parent_customer_id)) kids.set(c.parent_customer_id, [...(kids.get(c.parent_customer_id) ?? []), c]);
+  const out: { id: string; label: string }[] = [];
+  for (const c of list) {
+    if (c.parent_customer_id && ids.has(c.parent_customer_id)) continue;
+    const ch = kids.get(c.id) ?? [];
+    out.push({ id: c.id, label: `${c.code} – ${c.name}${ch.length ? ` (công ty mẹ, ${ch.length} công ty con)` : ""}` });
+    for (const k of ch) out.push({ id: k.id, label: `\u00a0\u00a0\u00a0└ ${k.code} – ${k.name} (công ty con)` });
+  }
+  return out;
+}
 
 /** Bỏ dấu, viết thường để tìm "ha noi" ra "Hà Nội" */
 const norm = (s: string) =>
@@ -59,7 +76,7 @@ export function StatementBuilder({
   today,
 }: {
   filters: Filters;
-  customers: { id: string; code: string; name: string }[];
+  customers: StatementCustomerOption[];
   data: StatementData;
   templates: StatementTemplate[];
   initialTemplateId: string;
@@ -124,11 +141,15 @@ export function StatementBuilder({
   const pay = useMemo(() => paymentSummary(data.catalog, config, included), [data.catalog, config, included]);
   const heading = statementHeading(config.title, filters.tu, filters.den);
   const customer = data.customer;
+  const tree = useMemo(() => customerTree(customers), [customers]);
 
   function go(p: Partial<Filters>) {
-    const m = { ...filters, ...p };
+    // Đổi khách hàng: bỏ lựa chọn gộp/riêng của khách cũ
+    const m = { ...filters, ...(p.kh !== undefined && p.kh !== filters.kh ? { rieng: false, bo: [] } : {}), ...p };
     const s = new URLSearchParams();
     if (m.kh) s.set("kh", m.kh);
+    if (m.kh && m.rieng) s.set("rieng", "1");
+    if (m.kh && !m.rieng && m.bo.length) s.set("bo", m.bo.join(","));
     s.set("tu", m.tu);
     s.set("den", m.den);
     if (m.tt !== "giao") s.set("tt", m.tt);
@@ -164,7 +185,7 @@ export function StatementBuilder({
     if (!customer) return void toast.error("Chọn khách hàng trước.");
     // Tên tệp PDF gợi ý khi chọn "Lưu dưới dạng PDF" lấy từ tiêu đề trang
     const old = document.title;
-    document.title = `Bang ke cuoc ${customer.code} ${filters.tu.slice(5, 7)}-${filters.tu.slice(0, 4)}`;
+    document.title = `Bang ke cuoc ${customer.code}${data.merged ? " gop" : ""} ${filters.tu.slice(5, 7)}-${filters.tu.slice(0, 4)}`;
     window.print();
     setTimeout(() => (document.title = old), 500);
   }
@@ -234,14 +255,14 @@ export function StatementBuilder({
         <Card className="mb-3 grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-[minmax(240px,2fr)_1fr_1fr_minmax(200px,1.3fr)_auto]">
           <div>
             <Label className="mb-1 block text-xs">Khách hàng</Label>
-            <NativeSelect value={filters.kh} onChange={(e) => go({ kh: e.target.value })}>
+            <SearchSelect value={filters.kh} onChange={(e) => go({ kh: e.target.value })}>
               <option value="">— Chọn khách hàng —</option>
-              {customers.map((c) => (
+              {tree.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.code} – {c.name}
+                  {c.label}
                 </option>
               ))}
-            </NativeSelect>
+            </SearchSelect>
           </div>
           <div>
             <Label className="mb-1 block text-xs">Từ ngày</Label>
@@ -271,6 +292,58 @@ export function StatementBuilder({
             {navPending ? <Loader2 className="mb-2 size-4 animate-spin text-muted-foreground" /> : null}
           </div>
         </Card>
+
+        {/* Công ty mẹ / công ty con: in gộp hoặc in riêng */}
+        {customer && data.group.length ? (
+          <Card className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
+            <span className="text-sm font-medium">{customer.code} là công ty mẹ của {data.group.length - 1} công ty con:</span>
+            <div className="inline-flex rounded-md border">
+              <Button variant={data.merged ? "default" : "ghost"} size="sm" className="rounded-r-none" onClick={() => go({ rieng: false })}>
+                In gộp cả nhóm
+              </Button>
+              <Button variant={!data.merged ? "default" : "ghost"} size="sm" className="rounded-l-none" onClick={() => go({ rieng: true, bo: [] })}>
+                Chỉ riêng {customer.code}
+              </Button>
+            </div>
+            {data.merged ? (
+              <>
+                <span className="text-xs text-muted-foreground">Gồm:</span>
+                {data.group.map((g) => {
+                  const on = !filters.bo.includes(g.id);
+                  return (
+                    <label key={g.id} className="inline-flex cursor-pointer items-center gap-1 text-sm" title={g.name}>
+                      <input
+                        type="checkbox"
+                        className="size-4"
+                        checked={on}
+                        onChange={() => go({ bo: on ? [...filters.bo, g.id] : filters.bo.filter((x) => x !== g.id) })}
+                      />
+                      {g.code}
+                      {g.isParent ? " (mẹ)" : ""}
+                    </label>
+                  );
+                })}
+                {!cols.some((c) => c.key === "customer_name" || c.key === "customer_code") ? (
+                  <span className="w-full text-xs text-amber-700 dark:text-amber-400">
+                    Gợi ý: thêm cột &quot;Công ty (khách hàng)&quot; ở nút Chọn cột để biết chuyến thuộc công ty con nào. Đầu bảng kê in tên, MST, địa chỉ công ty mẹ.
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <span className="text-xs text-muted-foreground">Muốn in riêng một công ty con thì chọn công ty con đó ở ô Khách hàng.</span>
+            )}
+          </Card>
+        ) : null}
+        {customer && data.parent ? (
+          <Card className="mb-3 flex flex-wrap items-center gap-2 p-3 text-sm">
+            <span>
+              {customer.code} là công ty con của <b>{data.parent.code} – {data.parent.name}</b>. Đang in riêng {customer.code}.
+            </span>
+            <Button variant="outline" size="sm" onClick={() => go({ kh: data.parent!.id })}>
+              In gộp theo công ty mẹ {data.parent.code}
+            </Button>
+          </Card>
+        ) : null}
 
         {/* Mẫu bảng kê */}
         <Card className="mb-3 flex flex-wrap items-end gap-2 p-3">
